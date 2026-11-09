@@ -147,3 +147,17 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# Tauri
+apps/desktop-tauri/src-tauri/target/
+
+# Electron
+apps/desktop-electron/dist/
+apps/desktop-electron/out/
+
+# Prisma
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal
+
+# Keep env examples
+!.env.example
