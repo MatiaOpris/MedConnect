@@ -1,4 +1,4 @@
-import { UserRole, DoctorApprovalStatus, AppointmentStatus, ConsultationType, DayOfWeek } from '../enums';
+import { UserRole, DoctorApprovalStatus, AppointmentStatus, ConsultationType, DayOfWeek } from '../enums/index';
 
 export interface User {
   id: string;

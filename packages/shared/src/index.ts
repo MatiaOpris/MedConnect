@@ -1,3 +1,3 @@
-export * from './enums';
-export * from './types';
-export * from './schemas';
+export * from './enums/index';
+export * from './types/index';
+export * from './schemas/index';

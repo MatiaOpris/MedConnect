@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UserRole, ConsultationType, DayOfWeek } from '../enums';
+import { UserRole, ConsultationType, DayOfWeek } from '../enums/index';
 
 export const loginSchema = z.object({
   email: z.string().email('Adresă de email invalidă'),
