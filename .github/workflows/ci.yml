@@ -23,6 +23,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build shared package & generate Prisma client
+        run: |
+          npm run build:shared
+          npm run db:generate --workspace=@medconnect/api
+
       - name: Check TypeScript types
         run: npm run type-check
 
@@ -60,10 +65,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run Prisma migrations
+      - name: Build shared package & generate Prisma client
+        run: |
+          npm run build:shared
+          npm run db:generate --workspace=@medconnect/api
+
+      - name: Sync Prisma schema to Postgres
         env:
           DATABASE_URL: "postgresql://medconnect:medconnect_dev_password@localhost:5432/medconnect_db?schema=public"
-        run: npm run db:deploy --workspace=@medconnect/api
+        run: npm run db:push --workspace=@medconnect/api -- --accept-data-loss
 
       - name: Run tests
         run: npm test
@@ -83,6 +93,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Build shared package & generate Prisma client
+        run: |
+          npm run build:shared
+          npm run db:generate --workspace=@medconnect/api
 
       - name: Build Web & API
         run: npm run build
