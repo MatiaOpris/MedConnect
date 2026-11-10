@@ -1,0 +1,40 @@
+import { Injectable } from '@nestjs/common';
+import { PassportStrategy } from '@nestjs/passport';
+import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Request } from 'express';
+import { PrismaService } from '../../../database/prisma.service';
+
+@Injectable()
+export class JwtStrategy extends PassportStrategy(Strategy) {
+  constructor(private prisma: PrismaService) {
+    super({
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        (request: Request) => {
+          // 1. Try httpOnly cookie
+          if (request?.cookies && request.cookies['medconnect_auth_token']) {
+            return request.cookies['medconnect_auth_token'];
+          }
+          // 2. Fallback to Authorization: Bearer
+          return ExtractJwt.fromAuthHeaderAsBearerToken()(request);
+        },
+      ]),
+      ignoreExpiration: false,
+      secretOrKey: process.env.JWT_SECRET || 'medconnect_dev_secret_jwt_key',
+    });
+  }
+
+  async validate(payload: { sub: string; email: string; role: string }) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        gdprConsent: true,
+      },
+    });
+    return user;
+  }
+}

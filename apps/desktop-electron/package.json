@@ -1,0 +1,18 @@
+{
+  "name": "@medconnect/desktop-electron",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop wrapper for MedConnect",
+  "main": "dist/main.js",
+  "scripts": {
+    "build:ts": "tsc",
+    "dev": "tsc && electron .",
+    "build": "tsc && electron-builder"
+  },
+  "devDependencies": {
+    "@medconnect/tsconfig": "*",
+    "electron": "^33.0.2",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.6.3"
+  }
+}

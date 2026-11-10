@@ -1,0 +1,45 @@
+{
+  "name": "medconnect-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MedConnect - Platformă de programări medicale și telemedicină (Web & Desktop)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@medconnect/web",
+    "dev:api": "npm run dev --workspace=@medconnect/api",
+    "dev:tauri": "npm run dev --workspace=@medconnect/desktop-tauri",
+    "dev:electron": "npm run dev --workspace=@medconnect/desktop-electron",
+    "build": "npm run build:shared && npm run build:web && npm run build:api",
+    "build:shared": "npm run build --workspace=@medconnect/shared",
+    "build:web": "npm run build --workspace=@medconnect/web",
+    "build:api": "npm run build --workspace=@medconnect/api",
+    "build:desktop:tauri": "npm run build --workspace=@medconnect/desktop-tauri",
+    "build:desktop:electron": "npm run build --workspace=@medconnect/desktop-electron",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "type-check": "npm run type-check --workspaces --if-present",
+    "db:migrate": "npm run db:migrate --workspace=@medconnect/api",
+    "db:seed": "npm run db:seed --workspace=@medconnect/api",
+    "db:studio": "npm run db:studio --workspace=@medconnect/api",
+    "docker:up": "docker compose -f docker/docker-compose.yml up -d",
+    "docker:down": "docker compose -f docker/docker-compose.yml down"
+  },
+  "keywords": [
+    "telemedicine",
+    "medical-appointments",
+    "nest",
+    "react",
+    "electron",
+    "tauri",
+    "monorepo"
+  ],
+  "author": "MedConnect Team",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.3"
+  }
+}

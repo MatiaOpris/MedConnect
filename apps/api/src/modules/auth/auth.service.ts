@@ -1,0 +1,145 @@
+import { Injectable, BadRequestException, UnauthorizedException, ConflictException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../../database/prisma.service';
+import * as argon2 from 'argon2';
+import { Role, DoctorApprovalStatus, ConsultationType } from '@prisma/client';
+import { RegisterPatientInput, RegisterDoctorInput, LoginInput } from '@medconnect/shared';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private prisma: PrismaService,
+    private jwtService: JwtService,
+  ) {}
+
+  async registerPatient(data: RegisterPatientInput) {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
+    if (existing) {
+      throw new ConflictException('O adresă de email identică este deja înregistrată.');
+    }
+
+    const passwordHash = await argon2.hash(data.password);
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: data.email,
+        passwordHash,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phoneNumber: data.phoneNumber,
+        role: Role.PATIENT,
+        gdprConsent: data.gdprConsent,
+        medicalRecord: {
+          create: {},
+        },
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        phoneNumber: true,
+        role: true,
+        gdprConsent: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    const token = this.generateToken(user.id, user.email, user.role);
+    return { user, token };
+  }
+
+  async registerDoctor(data: RegisterDoctorInput) {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
+    if (existing) {
+      throw new ConflictException('O adresă de email identică este deja înregistrată.');
+    }
+
+    const passwordHash = await argon2.hash(data.password);
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: data.email,
+        passwordHash,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phoneNumber: data.phoneNumber,
+        role: Role.DOCTOR,
+        gdprConsent: data.gdprConsent,
+        doctorProfile: {
+          create: {
+            clinicName: data.clinicName,
+            city: data.city,
+            experienceYears: data.experienceYears,
+            consultationFee: data.consultationFee,
+            approvalStatus: DoctorApprovalStatus.PENDING,
+            specialties: {
+              create: data.specialtyIds.map((id) => ({ specialtyId: id })),
+            },
+            consultationTypes: {
+              create: [
+                { type: ConsultationType.IN_PERSON, durationMinutes: 30, price: data.consultationFee },
+                { type: ConsultationType.ONLINE, durationMinutes: 20, price: Math.round(data.consultationFee * 0.8) },
+              ],
+            },
+          },
+        },
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        phoneNumber: true,
+        role: true,
+        gdprConsent: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    const token = this.generateToken(user.id, user.email, user.role);
+    return { user, token };
+  }
+
+  async login(data: LoginInput) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Email sau parolă incorectă.');
+    }
+
+    const isMatch = await argon2.verify(user.passwordHash, data.password);
+    if (!isMatch) {
+      throw new UnauthorizedException('Email sau parolă incorectă.');
+    }
+
+    const safeUser = {
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      phoneNumber: user.phoneNumber,
+      role: user.role,
+      gdprConsent: user.gdprConsent,
+      createdAt: user.createdAt.toISOString(),
+      updatedAt: user.updatedAt.toISOString(),
+    };
+
+    const token = this.generateToken(user.id, user.email, user.role);
+    return { user: safeUser, token };
+  }
+
+  generateToken(userId: string, email: string, role: string): string {
+    return this.jwtService.sign(
+      { sub: userId, email, role },
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' },
+    );
+  }
+}
