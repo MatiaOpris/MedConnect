@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { Header } from './components/common/Header';
 import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
+import { UiShowcase } from './pages/UiShowcase';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './components/ui/card';
 import { Badge } from './components/ui/badge';
@@ -99,6 +100,7 @@ export function App() {
         <Header />
         <main className="flex-1">
           <Routes>
+            <Route path="/ui" element={<UiShowcase />} />
             <Route path="/" element={<HomePage />} />
             <Route
               path="/login"
