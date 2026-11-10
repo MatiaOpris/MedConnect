@@ -8,7 +8,11 @@
     "packages/*"
   ],
   "scripts": {
+    "setup:env": "node scripts/setup-env.mjs",
+    "setup": "npm install && npm run build:shared && npm run setup:env",
+    "predev:web": "npm run build:shared",
     "dev:web": "npm run dev --workspace=@medconnect/web",
+    "predev:api": "npm run build:shared",
     "dev:api": "npm run dev --workspace=@medconnect/api",
     "dev:tauri": "npm run dev --workspace=@medconnect/desktop-tauri",
     "dev:electron": "npm run dev --workspace=@medconnect/desktop-electron",
@@ -38,6 +42,9 @@
   ],
   "author": "MedConnect Team",
   "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
   "devDependencies": {
     "prettier": "^3.3.3",
     "typescript": "^5.6.3"
