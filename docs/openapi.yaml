@@ -15,9 +15,9 @@ servers:
   - url: http://localhost:4010
     description: Mock server (npm run mock:api)
   - url: http://localhost:4000
-    description: Backend local
+    description: Local backend
 tags:
-  - name: Login
+  - name: Auth
   - name: Specialties
   - name: Doctors
   - name: Appointments
@@ -27,7 +27,7 @@ security:
 paths:
   /api/auth/register/patient:
     post:
-      tags: [Login]
+      tags: [Auth]
       summary: Register patient
       security: []
       requestBody:
@@ -44,7 +44,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
   /api/auth/login:
     post:
-      tags: [Login]
+      tags: [Auth]
       summary: Login
       security: []
       requestBody:
@@ -61,7 +61,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/auth/logout:
     post:
-      tags: [Login]
+      tags: [Auth]
       summary: Logout
       responses:
         '200':
@@ -74,7 +74,7 @@ paths:
                   message: { type: string, example: Logged out successfully }
   /api/auth/me:
     get:
-      tags: [Login]
+      tags: [Auth]
       summary: Current user
       responses:
         '200':
@@ -243,7 +243,7 @@ paths:
     post:
       tags: [Appointments]
       summary: Consultation note with recommendations (doctor)
-      description: `recommendations` is visible to the patient in the history, `clinicalNotes` stays private.
+      description: The field recommendations is visible to the patient in the history, clinicalNotes stays private.
       parameters:
         - { $ref: '#/components/parameters/Id' }
       requestBody:
