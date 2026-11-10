@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EOL } from 'os';
 import { createTransport, Transporter } from 'nodemailer';
 
 export interface SendEmailOptions {
@@ -43,8 +44,7 @@ export class EmailService {
       `Date: ${details.date} at ${details.time} (${details.type}).`,
     ];
     if (details.videoUrl) lines.push(`Video link: ${details.videoUrl}`);
-    await this.sendEmail({ to, subject: 'Appointment confirmed - MedConnect', text: lines.join('
-') });
+    await this.sendEmail({ to, subject: 'Appointment confirmed - MedConnect', text: lines.join(EOL) });
   }
 
   async sendAppointmentReminder(
@@ -57,16 +57,14 @@ export class EmailService {
       `Reminder: you have an appointment with ${details.doctorName} in ${details.hoursLeft}h (${details.date} at ${details.time}).`,
     ];
     if (details.videoUrl) lines.push(`Video link: ${details.videoUrl}`);
-    await this.sendEmail({ to, subject: `Appointment reminder (${details.hoursLeft}h) - MedConnect`, text: lines.join('
-') });
+    await this.sendEmail({ to, subject: `Appointment reminder (${details.hoursLeft}h) - MedConnect`, text: lines.join(EOL) });
   }
 
   async sendCancellationNotification(to: string, details: { doctorName: string; date: string; time: string; reason?: string }) {
     const text = [
       `Your appointment with ${details.doctorName} (${details.date} at ${details.time}) was cancelled.`,
       `Reason: ${details.reason || 'not specified'}`,
-    ].join('
-');
+    ].join(EOL);
     await this.sendEmail({ to, subject: 'Appointment cancelled - MedConnect', text });
   }
 
