@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../database/prisma.service';
 import { Role } from '@prisma/client';
+import { UserRole } from '@medconnect/shared';
 
 jest.mock('argon2', () => ({
   hash: jest.fn().mockResolvedValue('$argon2id$hashed'),
@@ -126,7 +127,7 @@ describe('AuthService', () => {
       firstName: 'Ana',
       lastName: 'Ionescu',
       gdprConsent: true,
-      role: 'DOCTOR' as const,
+      role: UserRole.DOCTOR as UserRole.DOCTOR,
       clinicName: 'Clinica Test',
       city: 'București',
       experienceYears: 5,
