@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { VideoProvider } from './interfaces/video-provider.interface';
 import { JitsiVideoProvider } from './providers/jitsi-video.provider';
 import { DailyVideoProvider } from './providers/daily-video.provider';

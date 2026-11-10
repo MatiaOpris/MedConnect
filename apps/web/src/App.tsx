@@ -3,9 +3,9 @@ import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { Header } from './components/common/Header';
 import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
 import { Button } from './components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './components/ui/card';
+import { Card, CardHeader, CardTitle, CardDescription } from './components/ui/card';
 import { Badge } from './components/ui/badge';
-import { Search, Calendar, Video, Sparkles, Shield, UserCheck, Stethoscope } from 'lucide-react';
+import { Search, Calendar, Video, Sparkles } from 'lucide-react';
 
 function HomePage() {
   return (

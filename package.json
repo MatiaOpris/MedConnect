@@ -18,7 +18,8 @@
     "build:api": "npm run build --workspace=@medconnect/api",
     "build:desktop:tauri": "npm run build --workspace=@medconnect/desktop-tauri",
     "build:desktop:electron": "npm run build --workspace=@medconnect/desktop-electron",
-    "lint": "npm run lint --workspaces --if-present",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "npm run test --workspaces --if-present",
     "type-check": "npm run type-check --workspaces --if-present",
     "db:migrate": "npm run db:migrate --workspace=@medconnect/api",
@@ -39,7 +40,12 @@
   "author": "MedConnect Team",
   "license": "UNLICENSED",
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.15.0",
     "prettier": "^3.3.3",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.72.2"
   }
 }
