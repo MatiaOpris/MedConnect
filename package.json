@@ -25,7 +25,8 @@
     "db:seed": "npm run db:seed --workspace=@medconnect/api",
     "db:studio": "npm run db:studio --workspace=@medconnect/api",
     "docker:up": "docker compose -f docker/docker-compose.yml up -d",
-    "docker:down": "docker compose -f docker/docker-compose.yml down"
+    "docker:down": "docker compose -f docker/docker-compose.yml down",
+    "setup:local": "node scripts/setup-local.mjs"
   },
   "keywords": [
     "telemedicine",

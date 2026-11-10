@@ -1,32 +1,43 @@
+# Mediu local comun pentru toată echipa: PostgreSQL 16 + server SMTP de test (Inbucket).
+# Pornire: `npm run docker:up` (sau `npm run setup:local` pentru tot fluxul: env + DB + schema + seed).
+# Valorile implicite se pot suprascrie din variabile de mediu (ex. POSTGRES_PORT=5433) fără a edita fișierul.
+name: medconnect
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: medconnect-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: medconnect
-      POSTGRES_PASSWORD: medconnect_dev_password
-      POSTGRES_DB: medconnect_db
+      POSTGRES_USER: ${POSTGRES_USER:-medconnect}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medconnect_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-medconnect_db}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
+      # Activează btree_gist / uuid-ossp (necesare pentru constrângerea anti-suprapunere a programărilor)
+      - ./init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U medconnect -d medconnect_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
-  # Inbucket - Email testing service with Web UI (Catch-all local SMTP)
+  # Inbucket - server SMTP "catch-all" cu interfață web (emailurile nu pleacă niciodată în exterior)
   mailtrap-local:
-    image: inbucket/inbucket:latest
+    image: inbucket/inbucket:3.0.4
     container_name: medconnect-mail
     restart: unless-stopped
     ports:
-      - "2500:2500" # SMTP port
-      - "9000:9000" # Web UI port (http://localhost:9000)
+      - "${SMTP_PORT:-2500}:2500" # SMTP
+      - "${MAIL_UI_PORT:-9000}:9000" # Web UI -> http://localhost:9000
       - "1100:1100" # POP3
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9000/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres_data:
