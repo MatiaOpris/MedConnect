@@ -158,5 +158,12 @@ Când baza de date aruncă codul de eroare `23P01` (`exclusion_violation`), filt
 ### 2. Lucru în Paralel cu MSW (Frontend-First)
 Pentru ca echipa de frontend să nu fie blocată de backend, în `apps/web/src/mocks` este configurat un Mock Service Worker. Prin setarea `VITE_ENABLE_MSW=true` în `.env.local`, frontend-ul primește date mock realiste imediat.
 
-### 3. Mod Întunecat (Dark Mode)
+### 3. Contract API și Mock Server
+Contractul OpenAPI pentru fluxul de demo este în `docs/openapi.yaml` (rutele marcate `x-status: planned` nu există încă în backend). Frontend-ul poate lucra fără backend pornind mock-ul:
+```bash
+npm run mock:api   # http://localhost:4010 (Prism, răspunsuri generate din exemplele contractului)
+```
+Backend-ul rămâne sursa de adevăr (`/api/docs-json`); contractul se aliniază când se schimbă rutele.
+
+### 4. Mod Întunecat (Dark Mode)
 Design system-ul folosește variabile CSS HSL în `apps/web/src/styles/globals.css`. Trecerea între modul luminos și întunecat se face instantaneu prin comutarea clasei `.dark` pe elementul `<html>`.

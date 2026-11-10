@@ -1,0 +1,463 @@
+openapi: 3.0.3
+info:
+  title: MedConnect API - demo flow contract
+  version: 0.1.0
+  description: |
+    Contract for the demo flow, so the frontend can work on a mock server while the backend is still being built.
+    It only covers: register/login, doctor search, free slots, booking, doctor confirm/reject, notes with recommendations and the patient history.
+
+    Routes marked with `x-status: planned` are not in the backend yet.
+    The real source of truth is the Swagger from the backend (`/api/docs-json`), so update this file if the routes change.
+    Auth is done with the httpOnly cookie `medconnect_auth_token`. All routes start with `/api`.
+
+    Mock server: `npm run mock:api` (port 4010).
+servers:
+  - url: http://localhost:4010
+    description: Mock server (npm run mock:api)
+  - url: http://localhost:4000
+    description: Backend local
+tags:
+  - name: Login
+  - name: Specialties
+  - name: Doctors
+  - name: Appointments
+  - name: Admin
+security:
+  - cookieAuth: []
+paths:
+  /api/auth/register/patient:
+    post:
+      tags: [Login]
+      summary: Register patient
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterPatient' }
+      responses:
+        '201':
+          description: Account created, sets the auth cookie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/auth/login:
+    post:
+      tags: [Login]
+      summary: Login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Login' }
+      responses:
+        '200':
+          description: Logged in, sets the auth cookie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/logout:
+    post:
+      tags: [Login]
+      summary: Logout
+      responses:
+        '200':
+          description: Cookie cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Logged out successfully }
+  /api/auth/me:
+    get:
+      tags: [Login]
+      summary: Current user
+      responses:
+        '200':
+          description: The logged in user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/specialties:
+    get:
+      tags: [Specialties]
+      summary: List specialties
+      security: []
+      responses:
+        '200':
+          description: Specialties sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Specialty' }
+  /api/doctors/search:
+    get:
+      tags: [Doctors]
+      summary: Search approved doctors (specialty, name, city)
+      description: Doctors that are not approved or are suspended never show up in the results.
+      security: []
+      parameters:
+        - { name: query, in: query, schema: { type: string }, description: Doctor or clinic name }
+        - { name: specialtyId, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: Page of results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/DoctorProfile' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+  /api/doctors/{id}:
+    get:
+      tags: [Doctors]
+      summary: Full doctor profile
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: The doctor profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorProfile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/{id}/availability:
+    get:
+      tags: [Doctors]
+      summary: Free and busy slots of a doctor
+      x-status: planned
+      description: Uses the weekly schedule and the existing appointments (task #21).
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: from, in: query, required: true, schema: { type: string, format: date }, example: '2026-11-16' }
+        - { name: to, in: query, required: true, schema: { type: string, format: date }, example: '2026-11-22' }
+        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/ConsultationType' }, description: The slot length depends on the consultation type }
+      responses:
+        '200':
+          description: Slots in the interval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  slots:
+                    type: array
+                    items: { $ref: '#/components/schemas/Slot' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/appointments:
+    post:
+      tags: [Appointments]
+      summary: Create appointment (patient)
+      description: A slot that is already taken returns 409 (database constraint).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAppointment' }
+      responses:
+        '201':
+          description: Appointment created with status PENDING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/appointments/my-patient:
+    get:
+      tags: [Appointments]
+      summary: Appointment history of the patient (with recommendations)
+      responses:
+        '200':
+          description: Upcoming and past appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Appointment' }
+  /api/appointments/my-doctor:
+    get:
+      tags: [Appointments]
+      summary: Doctor agenda
+      responses:
+        '200':
+          description: Appointments of the logged in doctor
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/appointments/{id}/confirm:
+    patch:
+      tags: [Appointments]
+      summary: Confirm appointment (only the doctor of the appointment)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Appointment confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/appointments/{id}/reject:
+    patch:
+      tags: [Appointments]
+      summary: Reject appointment (only the doctor of the appointment)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, example: The doctor is on vacation }
+      responses:
+        '200':
+          description: Appointment rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/appointments/{id}/notes:
+    post:
+      tags: [Appointments]
+      summary: Consultation note with recommendations (doctor)
+      description: `recommendations` is visible to the patient in the history, `clinicalNotes` stays private.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsultationNoteInput' }
+      responses:
+        '201':
+          description: Note saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsultationNote' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/pending-doctors:
+    get:
+      tags: [Admin]
+      summary: Pending doctors
+      responses:
+        '200':
+          description: Doctors with status PENDING
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DoctorProfile' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/doctors/{id}/status:
+    patch:
+      tags: [Admin]
+      summary: Approve or suspend a doctor
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/DoctorApprovalStatus' }
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorProfile' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: medconnect_auth_token
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      example: 3f2b8c1e-6a4d-4e0a-9b57-0c1d2e3f4a5b
+  responses:
+    Unauthorized:
+      description: Not logged in
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Wrong role or not the owner
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Conflict (email already used or slot already taken)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        statusCode: { type: integer, example: 409 }
+        timestamp: { type: string, format: date-time }
+        message: { type: string, example: The selected slot overlaps with another appointment of the doctor. }
+    UserRole: { type: string, enum: [PATIENT, DOCTOR, ADMIN] }
+    DoctorApprovalStatus: { type: string, enum: [PENDING, APPROVED, SUSPENDED] }
+    ConsultationType: { type: string, enum: [IN_PERSON, ONLINE] }
+    AppointmentStatus: { type: string, enum: [PENDING, CONFIRMED, REJECTED, CANCELLED, COMPLETED] }
+    User:
+      type: object
+      required: [id, email, firstName, lastName, role]
+      properties:
+        id: { type: string, format: uuid, example: 7c9e6679-7425-40de-944b-e07fc1f90ae7 }
+        email: { type: string, format: email, example: pacient@medconnect.local }
+        firstName: { type: string, example: Ioan }
+        lastName: { type: string, example: Popa }
+        phoneNumber: { type: string, nullable: true, example: '+40721000111' }
+        role: { $ref: '#/components/schemas/UserRole' }
+        gdprConsent: { type: boolean, example: true }
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        message: { type: string, example: Login successful }
+    Login:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: pacient@medconnect.local }
+        password: { type: string, minLength: 8, example: Parola123! }
+    RegisterPatient:
+      type: object
+      required: [email, password, firstName, lastName, gdprConsent]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, description: At least 8 characters, one uppercase letter and one digit }
+        firstName: { type: string, minLength: 2 }
+        lastName: { type: string, minLength: 2 }
+        phoneNumber: { type: string }
+        gdprConsent: { type: boolean, enum: [true] }
+    Specialty:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid, example: 0b8a3e0c-1d3f-4b6e-8a52-2c4d6e8f1a3b }
+        name: { type: string, example: Cardiologie }
+        description: { type: string, nullable: true, example: Diagnosis and treatment of heart problems }
+    ConsultationTypeConfig:
+      type: object
+      properties:
+        type: { $ref: '#/components/schemas/ConsultationType' }
+        durationMinutes: { type: integer, example: 30 }
+        price: { type: number, example: 250 }
+    DoctorProfile:
+      type: object
+      required: [id, clinicName, city, approvalStatus]
+      properties:
+        id: { type: string, format: uuid, example: 3f2b8c1e-6a4d-4e0a-9b57-0c1d2e3f4a5b }
+        clinicName: { type: string, example: CardioMed Center }
+        city: { type: string, example: București }
+        experienceYears: { type: integer, example: 12 }
+        consultationFee: { type: number, example: 250 }
+        bio: { type: string, nullable: true, example: Senior cardiologist with more than 12 years of experience. }
+        approvalStatus: { allOf: [{ $ref: '#/components/schemas/DoctorApprovalStatus' }], example: APPROVED }
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            firstName: { type: string, example: Andrei }
+            lastName: { type: string, example: Popescu }
+        specialties:
+          type: array
+          items:
+            type: object
+            properties:
+              specialty: { $ref: '#/components/schemas/Specialty' }
+        consultationTypes:
+          type: array
+          items: { $ref: '#/components/schemas/ConsultationTypeConfig' }
+    PageMeta:
+      type: object
+      properties:
+        total: { type: integer, example: 1 }
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 10 }
+        totalPages: { type: integer, example: 1 }
+    Slot:
+      type: object
+      required: [startTime, endTime, status]
+      properties:
+        startTime: { type: string, format: date-time, example: '2026-11-16T08:00:00.000Z' }
+        endTime: { type: string, format: date-time, example: '2026-11-16T08:20:00.000Z' }
+        status: { type: string, enum: [FREE, BUSY] }
+    CreateAppointment:
+      type: object
+      required: [doctorId, specialtyId, type, startTime]
+      properties:
+        doctorId: { type: string, format: uuid }
+        specialtyId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/ConsultationType' }
+        startTime: { type: string, format: date-time, description: Start time (UTC) }
+    Appointment:
+      type: object
+      required: [id, doctorId, patientId, status, type, startTime, endTime]
+      properties:
+        id: { type: string, format: uuid, example: 9d1f2a3b-4c5d-4e6f-8a7b-0c9d8e7f6a5b }
+        patientId: { type: string, format: uuid }
+        doctorId: { type: string, format: uuid }
+        specialtyId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/ConsultationType' }
+        status: { $ref: '#/components/schemas/AppointmentStatus' }
+        startTime: { type: string, format: date-time, example: '2026-11-16T08:00:00.000Z' }
+        endTime: { type: string, format: date-time, example: '2026-11-16T08:20:00.000Z' }
+        price: { type: number, example: 180 }
+        videoRoomUrl: { type: string, nullable: true, example: 'https://meet.jit.si/medconnect-3f2b8c1e-1731225600000' }
+        cancellationReason: { type: string, nullable: true }
+        consultationNote: { $ref: '#/components/schemas/ConsultationNote' }
+    ConsultationNoteInput:
+      type: object
+      required: [diagnosis, recommendations]
+      properties:
+        diagnosis: { type: string, minLength: 2 }
+        clinicalNotes: { type: string }
+        recommendations: { type: string, minLength: 5 }
+    ConsultationNote:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        appointmentId: { type: string, format: uuid }
+        diagnosis: { type: string, example: Stage 1 hypertension }
+        recommendations: { type: string, example: Eat less salt and exercise 30 minutes a day. }
