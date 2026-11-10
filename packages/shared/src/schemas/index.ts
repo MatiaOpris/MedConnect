@@ -83,3 +83,36 @@ export const aiTriageSchema = z.object({
 });
 
 export type AiTriageInput = z.infer<typeof aiTriageSchema>;
+
+const consultationDurationSchema = z
+  .number({ invalid_type_error: 'Durata trebuie să fie un număr de minute' })
+  .int('Durata trebuie să fie un număr întreg de minute')
+  .min(5, 'Durata minimă a unei consultații este 5 minute')
+  .max(240, 'Durata maximă a unei consultații este 240 de minute');
+
+const consultationPriceSchema = z
+  .number({ invalid_type_error: 'Prețul trebuie să fie un număr' })
+  .min(0, 'Prețul nu poate fi negativ')
+  .max(100000, 'Prețul este prea mare');
+
+export const consultationTypeInputSchema = z.object({
+  type: z.nativeEnum(ConsultationType, {
+    errorMap: () => ({ message: 'Tipul consultației trebuie să fie IN_PERSON sau ONLINE' }),
+  }),
+  durationMinutes: consultationDurationSchema,
+  price: consultationPriceSchema,
+});
+
+export type ConsultationTypeInput = z.infer<typeof consultationTypeInputSchema>;
+
+export const updateConsultationTypeSchema = z
+  .object({
+    durationMinutes: consultationDurationSchema,
+    price: consultationPriceSchema,
+  })
+  .partial()
+  .refine((value) => value.durationMinutes !== undefined || value.price !== undefined, {
+    message: 'Trimiteți cel puțin durata sau prețul',
+  });
+
+export type UpdateConsultationTypeInput = z.infer<typeof updateConsultationTypeSchema>;
