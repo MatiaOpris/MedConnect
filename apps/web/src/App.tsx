@@ -1,15 +1,13 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
-import { Header } from './components/common/Header';
-import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
+import { AppLayout } from './components/common/AppLayout';
 import { Button } from './components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './components/ui/card';
+import { Card, CardHeader, CardTitle, CardDescription } from './components/ui/card';
 import { Badge } from './components/ui/badge';
-import { Search, Calendar, Video, Sparkles, Shield, UserCheck, Stethoscope } from 'lucide-react';
+import { Search, Calendar, Video, Sparkles } from 'lucide-react';
 
 function HomePage() {
   return (
-    <div className="container max-w-6xl mx-auto px-4 py-12 space-y-16">
+    <div className="py-12 space-y-16">
       {/* Hero section */}
       <section className="text-center space-y-6 max-w-3xl mx-auto">
         <Badge variant="secondary" className="px-3 py-1 text-sm font-medium">
@@ -82,7 +80,7 @@ function HomePage() {
 
 function PlaceholderPage({ title, description }: { title: string; description: string }) {
   return (
-    <div className="container max-w-4xl mx-auto px-4 py-16 text-center space-y-4">
+    <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
       <h2 className="text-3xl font-bold text-foreground">{title}</h2>
       <p className="text-muted-foreground">{description}</p>
       <Link to="/">
@@ -95,10 +93,8 @@ function PlaceholderPage({ title, description }: { title: string; description: s
 export function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen flex flex-col bg-background text-foreground">
-        <Header />
-        <main className="flex-1">
-          <Routes>
+      <Routes>
+        <Route element={<AppLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route
               path="/login"
@@ -154,10 +150,8 @@ export function App() {
                 />
               }
             />
-          </Routes>
-        </main>
-        <GDPRConsentBanner />
-      </div>
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 }
