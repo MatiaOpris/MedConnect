@@ -84,13 +84,13 @@ cd MedConnect
 npm install
 ```
 
-### 2. Pornire Mediu Local (Docker) - o singură comandă
+### 2. Start the Local Environment (Docker) - one command
 ```bash
 npm run setup:local
 ```
-Creează fișierele `.env` lipsă, pornește PostgreSQL + Inbucket (așteaptă să fie healthy), generează clientul Prisma, sincronizează schema și rulează seed-ul. Se poate rula de oricâte ori. Porturile se pot schimba prin variabile de mediu (`POSTGRES_PORT`, `SMTP_PORT`, `MAIL_UI_PORT`).
+It creates the missing `.env` files, starts PostgreSQL + Inbucket (and waits until they are healthy), generates the Prisma client, syncs the schema and runs the seed. You can run it again any time. The ports can be changed with env variables (`POSTGRES_PORT`, `SMTP_PORT`, `MAIL_UI_PORT`).
 
-Pașii separat, dacă îi vrei manual:
+The steps one by one, if you want to do them by hand:
 Porniți containerele de PostgreSQL și Inbucket SMTP:
 ```bash
 npm run docker:up

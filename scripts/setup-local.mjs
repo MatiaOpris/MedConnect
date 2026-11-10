@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Pornește mediul local MedConnect cu o singură comandă: `npm run setup:local`
- *  1. creează fișierele .env lipsă din .env.example
- *  2. pornește PostgreSQL + Inbucket (docker compose) și așteaptă să fie healthy
- *  3. generează clientul Prisma, sincronizează schema și rulează seed-ul
+ * Starts the local MedConnect environment with one command: `npm run setup:local`
+ *  1. creates the missing .env files from .env.example
+ *  2. starts PostgreSQL + Inbucket (docker compose) and waits until they are healthy
+ *  3. generates the Prisma client, syncs the schema and runs the seed
  *
- * Idempotent: se poate rula de oricâte ori.
- * NOTĂ: folosim `db:push` (ca în CI) până când migrațiile Prisma acoperă toate tabelele.
+ * It can be run many times without breaking anything.
+ * NOTE: we use `db:push` (like the CI) until the Prisma migrations cover all the tables.
  */
 import { copyFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -24,7 +24,7 @@ for (const dir of ['apps/api', 'apps/web']) {
   const target = join(root, dir, '.env');
   if (existsSync(example) && !existsSync(target)) {
     copyFileSync(example, target);
-    console.log(`Creat ${dir}/.env din .env.example`);
+    console.log(`Created ${dir}/.env from .env.example`);
   }
 }
 
@@ -34,7 +34,7 @@ run('npm run db:generate --workspace=@medconnect/api');
 run('npm run db:push --workspace=@medconnect/api');
 run('npm run db:seed');
 
-console.log('\nMediul local este gata.');
+console.log('\nLocal environment is ready.');
 console.log('  API:      npm run dev:api  ->  http://localhost:4000/api/docs');
 console.log('  Web:      npm run dev:web  ->  http://localhost:5173');
-console.log('  Emailuri: http://localhost:9000');
+console.log('  Emails:    http://localhost:9000');
