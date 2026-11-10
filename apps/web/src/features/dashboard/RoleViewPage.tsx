@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Clock, ShieldCheck } from 'lucide-react'
-import { Button } from '../../components/ui/Button'
+import { Button } from '../../components/ui/button'
 
 interface RoleViewPageProps {
   title: string

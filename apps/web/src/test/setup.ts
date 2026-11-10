@@ -2,7 +2,7 @@ import '@testing-library/jest-dom'
 import { beforeAll, afterEach, afterAll } from 'vitest'
 import { server } from '../mocks/server'
 
-// Provide a reliable localStorage mock across jsdom & Node 25
+// Reliable localStorage mock
 const createStorageMock = () => {
   let store: Record<string, string> = {}
   return {

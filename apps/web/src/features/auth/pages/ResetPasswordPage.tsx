@@ -8,7 +8,7 @@ import { authApi } from '../api/authApi'
 import { AuthCard } from '../../../components/ui/AuthCard'
 import { Input } from '../../../components/ui/Input'
 import { Label } from '../../../components/ui/Label'
-import { Button } from '../../../components/ui/Button'
+import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/Alert'
 
 export const ResetPasswordPage: React.FC = () => {
