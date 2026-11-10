@@ -1,6 +1,6 @@
-# Mediu local comun pentru toată echipa: PostgreSQL 16 + server SMTP de test (Inbucket).
-# Pornire: `npm run docker:up` (sau `npm run setup:local` pentru tot fluxul: env + DB + schema + seed).
-# Valorile implicite se pot suprascrie din variabile de mediu (ex. POSTGRES_PORT=5433) fără a edita fișierul.
+# Local environment for the whole team: PostgreSQL 16 + a test SMTP server (Inbucket).
+# Start it with `npm run docker:up` (or `npm run setup:local` for everything: env + DB + schema + seed).
+# The defaults can be changed with env variables (e.g. POSTGRES_PORT=5433) without editing this file.
 name: medconnect
 
 services:
@@ -16,7 +16,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # Activează btree_gist / uuid-ossp (necesare pentru constrângerea anti-suprapunere a programărilor)
+      # enables btree_gist / uuid-ossp (needed for the appointment overlap constraint)
       - ./init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -24,7 +24,7 @@ services:
       timeout: 5s
       retries: 10
 
-  # Inbucket - server SMTP "catch-all" cu interfață web (emailurile nu pleacă niciodată în exterior)
+  # Inbucket - fake SMTP server with a web UI (emails never leave the machine)
   mailtrap-local:
     image: inbucket/inbucket:3.0.4
     container_name: medconnect-mail
