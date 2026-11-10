@@ -12,6 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@daily-co/daily-js": "^0.95.0",
     "@medconnect/shared": "*",
     "@tanstack/react-query": "^5.59.16",
     "clsx": "^2.1.1",

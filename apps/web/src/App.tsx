@@ -2,6 +2,8 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { Header } from './components/common/Header';
 import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
+import { StartCallCard } from './components/video/StartCallCard';
+import { VideoCallPage } from './pages/VideoCallPage';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './components/ui/card';
 import { Badge } from './components/ui/badge';
@@ -76,6 +78,8 @@ function HomePage() {
           </CardHeader>
         </Card>
       </section>
+
+      <StartCallCard />
     </div>
   );
 }
@@ -100,6 +104,7 @@ export function App() {
         <main className="flex-1">
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/call/:roomName" element={<VideoCallPage />} />
             <Route
               path="/login"
               element={
