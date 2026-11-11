@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "main": "./dist/index.js",
+  "module": "./dist/esm/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && tsc --module ESNext --outDir dist/esm --declaration false --declarationMap false",
     "type-check": "tsc --noEmit",
     "lint": "echo 'Linting shared...'"
   },
