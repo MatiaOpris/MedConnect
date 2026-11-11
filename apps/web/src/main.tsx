@@ -2,7 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles/globals.css';
+import { applyTheme, getInitialTheme } from './styles/theme';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+applyTheme(getInitialTheme());
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,7 +17,7 @@ const queryClient = new QueryClient({
 });
 
 async function enableMocking() {
-  if (import.meta.env.VITE_ENABLE_MSW === 'true') {
+  if (import.meta.env.VITE_ENABLE_MSW !== 'false') {
     const { worker } = await import('./mocks/browser');
     return worker.start({
       onUnhandledRequest: 'bypass',

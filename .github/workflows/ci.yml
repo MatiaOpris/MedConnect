@@ -70,12 +70,14 @@ jobs:
           npm run build:shared
           npm run db:generate --workspace=@medconnect/api
 
-      - name: Sync Prisma schema to Postgres
+      - name: Run Prisma migrations
         env:
           DATABASE_URL: "postgresql://medconnect:medconnect_dev_password@localhost:5432/medconnect_db?schema=public"
-        run: npm run db:push --workspace=@medconnect/api -- --accept-data-loss
+        run: npm run db:deploy --workspace=@medconnect/api
 
       - name: Run tests
+        env:
+          DATABASE_URL: "postgresql://medconnect:medconnect_dev_password@localhost:5432/medconnect_db?schema=public"
         run: npm test
 
   build:
