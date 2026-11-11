@@ -77,12 +77,23 @@ MedConnect/
 
 ## 🚀 Ghid de Pornire Rapidă
 
+### Cerințe
+- **Node.js 20 sau mai nou** (cu npm 10+)
+- **Docker Desktop** pornit (pentru PostgreSQL și serverul de email local)
+- Pentru aplicațiile desktop: Rust (Tauri) — opțional
+
 ### 1. Clonare și Instalare Dependențe
 ```bash
 git clone https://github.com/MatiaOpris/MedConnect.git
 cd MedConnect
-npm install
+npm run setup
 ```
+`npm run setup` face trei lucruri:
+1. `npm install` — instalează dependențele tuturor workspace-urilor;
+2. `npm run build:shared` — compilează pachetul `@medconnect/shared` (API-ul și web-ul îl importă din `dist/`, deci fără acest pas nu pornesc);
+3. `npm run setup:env` — creează `apps/api/.env` și `apps/web/.env.local` din șabloanele `.env.example`. Fișierele existente nu sunt suprascrise.
+
+> Dacă preferi pașii manuali: `npm install`, apoi `npm run build:shared`, apoi copiază manual fiecare `.env.example`.
 
 ### 2. Start the Local Environment (Docker) - one command
 ```bash
@@ -129,6 +140,21 @@ npm run dev:api
 npm run dev:web
 ```
 *Aplicația Web va fi accesibilă la: `http://localhost:5173`*
+
+> `npm run dev:api` și `npm run dev:web` recompilează automat `@medconnect/shared` înainte de pornire. Dacă modifici pachetul `shared` cât timp serverele rulează, repornește-le sau rulează `npm run build:shared`.
+
+### Comenzi utile
+| Comandă | Ce face |
+| :--- | :--- |
+| `npm run build` | Compilează `shared`, apoi web și API |
+| `npm test` | Rulează testele din toate workspace-urile |
+| `npm run type-check` | Verificare TypeScript pentru tot monorepo-ul |
+| `npm run docker:down` | Oprește containerele locale |
+
+### Probleme frecvente
+- **`Cannot find module '@medconnect/shared'` sau erori de tipuri la build:** rulează `npm run build:shared`.
+- **`Nu s-a putut stabili conexiunea la PostgreSQL`:** pornește Docker Desktop, apoi `npm run docker:up`.
+- **Portul 5173 este ocupat:** Vite rulează cu `strictPort` (necesar pentru Tauri/Electron); oprește procesul care folosește portul.
 
 ---
 
