@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
+import { UiShowcase } from './pages/UiShowcase';
 import { AppLayout } from './components/common/AppLayout';
 import { Button } from './components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription } from './components/ui/card';
@@ -105,6 +106,7 @@ export function App() {
           <Route element={<AppLayout />}>
             {/* Home & General */}
             <Route path="/" element={<HomePage />} />
+            <Route path="/ui" element={<UiShowcase />} />
 
             {/* Authentication Routes (Sprint 1 - Issue #4) */}
             <Route path="/login" element={<LoginPage />} />

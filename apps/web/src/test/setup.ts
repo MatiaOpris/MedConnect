@@ -1,4 +1,6 @@
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest';
+import { cleanup } from '@testing-library/react';
+
 import { beforeAll, afterEach, afterAll } from 'vitest'
 import { server } from '../mocks/server'
 
@@ -54,6 +56,7 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
 
 beforeAll(() => server.listen())
 afterEach(() => {
+  cleanup()
   server.resetHandlers()
   mockStorage.clear()
 })

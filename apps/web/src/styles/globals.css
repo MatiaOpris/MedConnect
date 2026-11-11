@@ -4,6 +4,9 @@
 
 @layer base {
   :root {
+
+    --background: 160.000 20.000% 97.059%;
+    --foreground: 168.750 27.586% 11.373%;
     color-scheme: light;
 
     /* Shared foundations used by both themes. */
@@ -43,31 +46,35 @@
     --foreground: 222.2 84% 4.9%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 168.750 27.586% 11.373%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 168.750 27.586% 11.373%;
 
-    /* MedConnect Primary: Medical Cyan/Teal (180 75% 38%) */
-    --primary: 180 75% 38%;
-    --primary-foreground: 210 40% 98%;
+    /* Demo 1: primary #136754, background #F6F9F8, border #DCE6E3. */
+    --primary: 166.429 68.852% 23.922%;
+    --primary-foreground: 0.000 0.000% 100.000%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 156.923 37.143% 93.137%;
+    --secondary-foreground: 166.429 68.852% 23.922%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 160.000 15.789% 92.549%;
+    --muted-foreground: 166.667 10.112% 34.902%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 156.923 37.143% 93.137%;
+    --accent-foreground: 166.429 68.852% 23.922%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 4.231 76.471% 40.000%;
+    --destructive-foreground: 0.000 0.000% 100.000%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 180 75% 38%;
+    --border: 162.000 16.667% 88.235%;
+    --input: 162.000 16.667% 88.235%;
+    --ring: 166.429 68.852% 23.922%;
+    --radius: 0.75rem;
+    color-scheme: light;
+  }
 
+  .dark {
   }
 
   :root.dark {
@@ -81,8 +88,8 @@
     --popover: 222.2 84% 6.5%;
     --popover-foreground: 210 40% 98%;
 
-    /* MedConnect Dark Primary: Glowing Cyan (180 75% 48%) */
-    --primary: 180 75% 48%;
+    /* Green accent for dark surfaces. */
+    --primary: 160 55% 60%;
     --primary-foreground: 222.2 47.4% 11.2%;
 
     --secondary: 217.2 32.6% 17.5%;
@@ -99,7 +106,7 @@
 
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
-    --ring: 180 75% 48%;
+    --ring: 160 55% 60%;
   }
 }
 
