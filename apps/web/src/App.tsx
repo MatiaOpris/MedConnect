@@ -1,4 +1,8 @@
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
+import { Header } from './components/common/Header';
+import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
+import { StartCallCard } from './components/video/StartCallCard';
+import { VideoCallPage } from './pages/VideoCallPage';
 import { UiShowcase } from './pages/UiShowcase';
 import { AppLayout } from './components/common/AppLayout';
 import { Button } from './components/ui/button';
@@ -82,6 +86,8 @@ function HomePage() {
           </CardHeader>
         </Card>
       </section>
+
+      <StartCallCard />
     </div>
   );
 }
@@ -106,6 +112,7 @@ export function App() {
           <Route element={<AppLayout />}>
             {/* Home & General */}
             <Route path="/" element={<HomePage />} />
+            <Route path="/call/:roomName" element={<VideoCallPage />} />
             <Route path="/ui" element={<UiShowcase />} />
 
             {/* Authentication Routes (Sprint 1 - Issue #4) */}
