@@ -1,5 +1,4 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, Calendar, Search, LogIn } from 'lucide-react';
 import { Activity, Calendar, Search, LogIn, LogOut, Shield } from 'lucide-react';
 import { Button } from '../ui/button';
 import { ThemeToggle } from './ThemeToggle';
@@ -37,7 +36,6 @@ export function Header() {
           aria-label="Navigare principală"
           className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground lg:order-none lg:w-auto lg:gap-6"
         >
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground" aria-label="Main Navigation">
           <Link to="/search" className="transition-colors hover:text-foreground flex items-center gap-1.5">
             <Search className="h-4 w-4" />
             Căutare Medici
