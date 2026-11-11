@@ -83,3 +83,23 @@ export const aiTriageSchema = z.object({
 });
 
 export type AiTriageInput = z.infer<typeof aiTriageSchema>;
+
+export const createVideoRoomResponseSchema = z.object({
+  roomName: z.string().min(1),
+  roomUrl: z.string().url(),
+  expiresAt: z.string().datetime(),
+});
+
+export const createVideoTokenRequestSchema = z.object({
+  userName: z.string().trim().min(1, 'Numele este obligatoriu').max(50, 'Numele poate avea maximum 50 de caractere'),
+});
+
+export const createVideoTokenResponseSchema = z.object({
+  roomName: z.string().min(1),
+  roomUrl: z.string().url(),
+  token: z.string().min(1),
+});
+
+export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSchema>;
+export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
+export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;

@@ -1,65 +1,100 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { VideoProvider } from '../interfaces/video-provider.interface';
-import { VideoRoomCredentials } from '@medconnect/shared';
+
+const DAILY_API_BASE_URL = 'https://api.daily.co/v1';
+const DEFAULT_EXPIRY_SECONDS = 2 * 60 * 60;
 
 @Injectable()
 export class DailyVideoProvider implements VideoProvider {
-  private readonly logger = new Logger(DailyVideoProvider.name);
-  private readonly apiKey = process.env.DAILY_API_KEY;
+  private readonly apiKey: string;
+  private readonly domain: string;
 
-  async createRoom(roomName: string): Promise<VideoRoomCredentials> {
-    const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-    // Daily.co REST API call (falls back to mock if API key is not yet configured)
-    if (!this.apiKey) {
-      this.logger.warn('DAILY_API_KEY not configured. Falling back to local/test room URL.');
-      return {
-        roomName,
-        roomUrl: `https://medconnect.daily.co/${roomName}`,
-        expiresAt,
-      };
+  constructor() {
+    this.apiKey = process.env.DAILY_API_KEY?.trim() ?? '';
+    this.domain = process.env.DAILY_DOMAIN?.trim() ?? '';
+    if (!this.apiKey || !this.domain) {
+      throw new Error('Configurați DAILY_API_KEY și DAILY_DOMAIN în apps/api/.env pentru videoconsultații.');
     }
+  }
 
-    try {
-      const response = await fetch('https://api.daily.co/v1/rooms', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.apiKey}`,
+  async createRoom(opts: { name?: string; expiresInSeconds?: number } = {}) {
+    const roomName = opts.name ?? `mc-${randomBytes(18).toString('base64url')}`;
+    const expiresAt = new Date(Date.now() + (opts.expiresInSeconds ?? DEFAULT_EXPIRY_SECONDS) * 1000);
+    const room = await this.request<DailyRoom>('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: roomName,
+        privacy: 'private',
+        properties: {
+          max_participants: 2,
+          exp: Math.floor(expiresAt.getTime() / 1000),
+          enable_prejoin_ui: true,
         },
-        body: JSON.stringify({
-          name: roomName,
-          properties: {
-            exp: Math.floor(Date.now() / 1000) + 7200,
-            enable_chat: true,
-          },
-        }),
-      });
+      }),
+    });
 
-      const data = (await response.json()) as { name: string; url: string };
-      return {
-        roomName: data.name,
-        roomUrl: data.url,
-        expiresAt,
-      };
-    } catch (error) {
-      this.logger.error('Failed to create Daily.co room, falling back', error);
-      return {
-        roomName,
-        roomUrl: `https://medconnect.daily.co/${roomName}`,
-        expiresAt,
-      };
-    }
+    return { roomName: room.name, roomUrl: room.url, expiresAt };
   }
 
-  async deleteRoom(roomName: string): Promise<void> {
-    if (!this.apiKey) return;
+  async getRoom(roomName: string) {
     try {
-      await fetch(`https://api.daily.co/v1/rooms/${roomName}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-      });
-    } catch (e) {
-      this.logger.warn(`Could not delete Daily room ${roomName}`, e);
+      const room = await this.request<DailyRoom>(`/rooms/${encodeURIComponent(roomName)}`);
+      return { roomName: room.name, roomUrl: room.url };
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === HttpStatus.NOT_FOUND) return null;
+      throw error;
     }
   }
+
+  async createJoinToken(opts: {
+    roomName: string;
+    userName: string;
+    isOwner?: boolean;
+    expiresInSeconds?: number;
+  }) {
+    const exp = Math.floor(Date.now() / 1000) + (opts.expiresInSeconds ?? DEFAULT_EXPIRY_SECONDS);
+    const result = await this.request<{ token: string }>('/meeting-tokens', {
+      method: 'POST',
+      body: JSON.stringify({
+        properties: {
+          room_name: opts.roomName,
+          user_name: opts.userName,
+          is_owner: opts.isOwner ?? false,
+          exp,
+        },
+      }),
+    });
+    return { token: result.token };
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`${DAILY_API_BASE_URL}${path}`, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+          ...init.headers,
+        },
+      });
+    } catch {
+      throw new HttpException('Serviciul video nu este disponibil momentan.', HttpStatus.BAD_GATEWAY);
+    }
+
+    if (!response.ok) {
+      if (response.status === HttpStatus.NOT_FOUND) {
+        throw new HttpException('Apelul nu mai este disponibil.', HttpStatus.NOT_FOUND);
+      }
+      throw new HttpException('Nu s-a putut comunica cu serviciul video. Încercați din nou.', HttpStatus.BAD_GATEWAY);
+    }
+
+    return (await response.json()) as T;
+  }
+}
+
+interface DailyRoom {
+  name: string;
+  url: string;
 }
