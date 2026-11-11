@@ -1,10 +1,15 @@
 import { http, HttpResponse, delay } from 'msw'
+import { registerPatientSchema, updateProfileSchema } from '@medconnect/shared'
 
 interface MockUserRecord {
   id: string
   email: string
   password: string
   name: string
+  firstName?: string
+  lastName?: string
+  phoneNumber?: string | null
+  gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
 }
 
@@ -52,12 +57,33 @@ function getMockUsers(): MockUserRecord[] {
 function saveMockUser(user: MockUserRecord) {
   try {
     const users = getMockUsers()
-    users.push(user)
+    const index = users.findIndex(({ id }) => id === user.id)
+    if (index === -1) users.push(user)
+    else users[index] = user
     if (typeof window !== 'undefined') {
       localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(users))
     }
   } catch {
     // fallback
+  }
+}
+
+function getSignedInMockUser(request: Request) {
+  const token = request.headers.get('Authorization')
+  return getMockUsers().find(({ id }) => {
+    const prefix = `Bearer mock-jwt-token-${id}-`
+    return token?.startsWith(prefix) && /^\d+$/.test(token.slice(prefix.length))
+  })
+}
+
+function contactProfile(user: MockUserRecord) {
+  const [firstName, ...lastName] = user.name.split(' ')
+  return {
+    id: user.id,
+    email: user.email,
+    firstName: user.firstName ?? firstName,
+    lastName: user.lastName ?? lastName.join(' '),
+    phoneNumber: user.phoneNumber ?? null,
   }
 }
 
@@ -153,17 +179,18 @@ export const handlers = [
   }),
 
   // Register (Sprint 1 - Issue #4)
-  http.post('/api/auth/register', async ({ request }) => {
+  http.post('/api/auth/register/patient', async ({ request }) => {
     await delay(200)
-    const body = (await request.json()) as { email?: string; password?: string }
+    const result = registerPatientSchema.safeParse(await request.json())
 
-    if (!body?.email || !body?.password) {
+    if (!result.success) {
       return HttpResponse.json(
-        { message: 'Email and password are required.' },
+        { message: result.error.issues[0].message },
         { status: 400 }
       )
     }
 
+    const body = result.data
     const normalizedEmail = body.email.trim().toLowerCase()
     const users = getMockUsers()
     const alreadyExists = users.some((u) => u.email.toLowerCase() === normalizedEmail)
@@ -176,10 +203,13 @@ export const handlers = [
     }
 
     const newUser: MockUserRecord = {
-      id: `user-${Date.now()}`,
+      id: `user-${crypto.randomUUID()}`,
       email: body.email.trim(),
       password: body.password,
-      name: body.email.split('@')[0],
+      name: `${body.firstName} ${body.lastName}`,
+      firstName: body.firstName,
+      lastName: body.lastName,
+      gdprConsent: body.gdprConsent,
       role: 'patient',
     }
 
@@ -193,10 +223,29 @@ export const handlers = [
           name: newUser.name,
           role: newUser.role,
         },
-        token: `mock-jwt-token-new-${Date.now()}`,
+        token: `mock-jwt-token-${newUser.id}-${Date.now()}`,
       },
       { status: 201 }
     )
+  }),
+
+  http.post('/api/auth/logout', () => HttpResponse.json({ message: 'Signed out.' })),
+
+  http.get('/api/users/profile', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Sign in to view your profile.' }, { status: 401 })
+    return HttpResponse.json(contactProfile(user))
+  }),
+
+  http.put('/api/users/profile', async ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Sign in to update your profile.' }, { status: 401 })
+    const result = updateProfileSchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+
+    const profile = { ...contactProfile(user), ...result.data }
+    saveMockUser({ ...user, ...profile, name: `${profile.firstName} ${profile.lastName}` })
+    return HttpResponse.json(profile)
   }),
 
   // Forgot password (Sprint 1 - Issue #4)

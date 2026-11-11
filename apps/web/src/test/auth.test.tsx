@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { http, HttpResponse } from 'msw'
+import { server } from '../mocks/server'
 import { AuthProvider } from '../features/auth/context/AuthContext'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { RegisterPage } from '../features/auth/pages/RegisterPage'
@@ -88,6 +90,32 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
   })
 
   describe('Registration Screen (#4 Sub-task)', () => {
+    async function fillValidRegistration(user: ReturnType<typeof userEvent.setup>, email: string) {
+      await user.type(screen.getByLabelText(/First name/i), 'Ana')
+      await user.type(screen.getByLabelText(/Last name/i), 'Pop')
+      await user.type(screen.getByLabelText(/Email address/i), email)
+      await user.type(screen.getByLabelText(/^Password/i, { selector: 'input' }), 'NewValidPassword1')
+      await user.type(screen.getByLabelText(/Confirm password/i, { selector: 'input' }), 'NewValidPassword1')
+    }
+
+    it('links to the privacy notice and blocks submission without consent', async () => {
+      const submitRegistration = vi.fn()
+      server.use(http.post('/api/auth/register/patient', () => {
+        submitRegistration()
+        return HttpResponse.json({}, { status: 500 })
+      }))
+      const user = userEvent.setup()
+      renderWithProviders(<RegisterPage />, { route: '/register' })
+      const consent = screen.getByRole('checkbox', { name: /I consent/i })
+      expect(consent).not.toBeChecked()
+      expect(screen.getByRole('link', { name: 'privacy notice' })).toHaveAttribute('href', '/privacy')
+      await fillValidRegistration(user, 'new.user@medconnect.org')
+      await user.click(screen.getByRole('button', { name: /Create account/i }))
+      expect(await screen.findByText('Select the checkbox to continue.')).toBeInTheDocument()
+      expect(consent).toHaveAccessibleDescription(/Select the checkbox to continue/)
+      expect(submitRegistration).not.toHaveBeenCalled()
+    })
+
     it('validates password requirements and matching confirmation', async () => {
       const user = userEvent.setup()
       renderWithProviders(<RegisterPage />, { route: '/register' })
@@ -105,9 +133,8 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
       const user = userEvent.setup()
       renderWithProviders(<RegisterPage />, { route: '/register' })
 
-      await user.type(screen.getByLabelText(/Email address/i), 'existing@medconnect.org')
-      await user.type(screen.getByLabelText(/^Password/i, { selector: 'input' }), 'NewValidPassword1')
-      await user.type(screen.getByLabelText(/Confirm password/i, { selector: 'input' }), 'NewValidPassword1')
+      await fillValidRegistration(user, 'existing@medconnect.org')
+      await user.click(screen.getByRole('checkbox', { name: /I consent/i }))
       await user.click(screen.getByRole('button', { name: /Create account/i }))
 
       expect(
@@ -116,17 +143,26 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
     })
 
     it('successfully registers and shows success state', async () => {
+      const submitted = vi.fn()
+      server.use(http.post('/api/auth/register/patient', async ({ request }) => {
+        submitted(await request.json())
+        return HttpResponse.json({
+          user: { id: 'patient', firstName: 'Ana', lastName: 'Pop', email: 'new.user@medconnect.org', role: 'PATIENT' },
+        }, { status: 201 })
+      }))
       const user = userEvent.setup()
       renderWithProviders(<RegisterPage />, { route: '/register' })
 
-      await user.type(screen.getByLabelText(/Email address/i), 'new.user@medconnect.org')
-      await user.type(screen.getByLabelText(/^Password/i, { selector: 'input' }), 'NewValidPassword1')
-      await user.type(screen.getByLabelText(/Confirm password/i, { selector: 'input' }), 'NewValidPassword1')
+      await fillValidRegistration(user, 'new.user@medconnect.org')
+      await user.click(screen.getByRole('checkbox', { name: /I consent/i }))
       await user.click(screen.getByRole('button', { name: /Create account/i }))
 
       expect(
         await screen.findByText(/Your account has been created/i)
       ).toBeInTheDocument()
+      expect(submitted).toHaveBeenCalledWith({
+        firstName: 'Ana', lastName: 'Pop', email: 'new.user@medconnect.org', password: 'NewValidPassword1', gdprConsent: true,
+      })
     })
   })
 

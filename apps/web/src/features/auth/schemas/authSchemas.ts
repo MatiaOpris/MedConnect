@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { profileNameSchema } from '@medconnect/shared'
 
 export const loginSchema = z.object({
   email: z
@@ -14,6 +15,9 @@ export type LoginFormData = z.infer<typeof loginSchema>
 
 export const registerSchema = z
   .object({
+    firstName: profileNameSchema,
+    lastName: profileNameSchema,
+    gdprConsent: z.boolean().refine((accepted) => accepted, 'Select the checkbox to continue.'),
     email: z
       .string()
       .min(1, 'Email address is required')

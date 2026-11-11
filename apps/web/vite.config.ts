@@ -31,5 +31,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    commonjsOptions: {
+      include: [/node_modules/, /packages[\\/]shared[\\/]dist/],
+    },
   },
+  optimizeDeps: { include: ['@medconnect/shared'] },
 });

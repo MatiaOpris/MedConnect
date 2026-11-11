@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { UpdateProfileInput } from '@medconnect/shared';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -34,7 +35,7 @@ export class UsersService {
     return user;
   }
 
-  async updateContactInfo(userId: string, data: { firstName?: string; lastName?: string; phoneNumber?: string }) {
+  async updateContactInfo(userId: string, data: UpdateProfileInput) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException('Utilizatorul nu a fost găsit.');

@@ -8,6 +8,8 @@ import { Search, Calendar, Video, Sparkles } from 'lucide-react';
 import { AuthProvider } from './features/auth/context/AuthContext';
 import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
+import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
+import { ProfilePage } from './features/profile/ProfilePage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -111,6 +113,8 @@ export function App() {
             {/* Authentication Routes (Sprint 1 - Issue #4) */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/privacy" element={<PrivacyNoticePage />} />
+            <Route path="/profile" element={<ProfilePage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
 

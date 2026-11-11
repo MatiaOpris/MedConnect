@@ -25,6 +25,22 @@ export const registerPatientSchema = z.object({
 
 export type RegisterPatientInput = z.infer<typeof registerPatientSchema>;
 
+export const profileNameSchema = z.string().trim().min(2, 'Enter at least 2 characters.').max(100, 'Enter at most 100 characters.');
+
+export const profilePhoneSchema = z.string().trim().max(30, 'Enter at most 30 characters.').refine((value) => {
+  if (!value) return true;
+  const digits = value.replace(/\D/g, '').length;
+  return /^\+?[0-9 ().-]+$/.test(value) && digits >= 7 && digits <= 15;
+}, 'Enter a valid phone number with 7 to 15 digits.');
+
+export const updateProfileSchema = z.object({
+  firstName: profileNameSchema.optional(),
+  lastName: profileNameSchema.optional(),
+  phoneNumber: profilePhoneSchema.nullable().optional().transform((value) => value === '' ? null : value),
+}).strict();
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
 export const registerDoctorSchema = registerPatientSchema.extend({
   role: z.literal(UserRole.DOCTOR),
   clinicName: z.string().min(2, 'Numele clinicii/cabinetului este obligatoriu'),

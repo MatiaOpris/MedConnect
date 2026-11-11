@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { CheckboxField } from '@/components/ui/checkbox-field';
 import { Input } from '@/components/ui/text-input';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/feedback-alert';
@@ -66,6 +67,7 @@ export function UiShowcase() {
                 <label htmlFor="demo-disabled" className="text-sm font-medium">Câmp dezactivat</label>
                 <Input id="demo-disabled" disabled value="Doar pentru demonstrație" />
               </div>
+              <CheckboxField label="Am citit instrucțiunile" description="Exemplu de bifă cu text explicativ." />
               <Button type="submit">Verifică formularul</Button>
               {sent && <p role="status" className="text-sm text-primary">Formular valid. Nu au fost trimise date.</p>}
             </form>
