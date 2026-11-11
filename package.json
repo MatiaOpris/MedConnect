@@ -8,7 +8,11 @@
     "packages/*"
   ],
   "scripts": {
+    "setup:env": "node scripts/setup-env.mjs",
+    "setup": "npm install && npm run build:shared && npm run setup:env",
+    "predev:web": "npm run build:shared",
     "dev:web": "npm run dev --workspace=@medconnect/web",
+    "predev:api": "npm run build:shared",
     "dev:api": "npm run dev --workspace=@medconnect/api",
     "dev:tauri": "npm run dev --workspace=@medconnect/desktop-tauri",
     "dev:electron": "npm run dev --workspace=@medconnect/desktop-electron",
@@ -18,14 +22,17 @@
     "build:api": "npm run build --workspace=@medconnect/api",
     "build:desktop:tauri": "npm run build --workspace=@medconnect/desktop-tauri",
     "build:desktop:electron": "npm run build --workspace=@medconnect/desktop-electron",
-    "lint": "npm run lint --workspaces --if-present",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "npm run test --workspaces --if-present",
     "type-check": "npm run type-check --workspaces --if-present",
     "db:migrate": "npm run db:migrate --workspace=@medconnect/api",
     "db:seed": "npm run db:seed --workspace=@medconnect/api",
     "db:studio": "npm run db:studio --workspace=@medconnect/api",
     "docker:up": "docker compose -f docker/docker-compose.yml up -d",
-    "docker:down": "docker compose -f docker/docker-compose.yml down"
+    "docker:down": "docker compose -f docker/docker-compose.yml down",
+    "mock:api": "npx --yes @stoplight/prism-cli@5.8.1 mock -p 4010 docs/openapi.yaml",
+    "setup:local": "node scripts/setup-local.mjs"
   },
   "keywords": [
     "telemedicine",
@@ -38,8 +45,17 @@
   ],
   "author": "MedConnect Team",
   "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.15.0",
+    "jsdom": "^25.0.1",
     "prettier": "^3.3.3",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.72.2"
   }
 }

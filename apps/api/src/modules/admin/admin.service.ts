@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { DoctorApprovalStatus, Role } from '@prisma/client';
+import { DoctorApprovalStatus } from '@prisma/client';
 
 @Injectable()
 export class AdminService {

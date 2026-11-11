@@ -3,6 +3,9 @@ import { PrismaService } from '../../database/prisma.service';
 import { DoctorApprovalStatus, Prisma } from '@prisma/client';
 import { DoctorSearchInput, UpdateWeeklyScheduleInput } from '@medconnect/shared';
 
+/** Prisma nu escapează wildcard-urile LIKE din `contains`: "%" ar potrivi orice, "_" orice caracter. */
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+
 @Injectable()
 export class DoctorsService {
   constructor(private prisma: PrismaService) {}
@@ -16,22 +19,33 @@ export class DoctorsService {
       approvalStatus: DoctorApprovalStatus.APPROVED,
     };
 
-    if (city) {
-      where.city = { contains: city, mode: 'insensitive' };
+    const cityFilter = city?.trim();
+    if (cityFilter) {
+      where.city = { contains: escapeLike(cityFilter), mode: 'insensitive' };
     }
 
-    if (specialtyId) {
+    const specialtyFilter = specialtyId?.trim();
+    if (specialtyFilter) {
       where.specialties = {
-        some: { specialtyId },
+        some: { specialtyId: specialtyFilter },
       };
     }
 
-    if (query) {
-      where.OR = [
-        { user: { firstName: { contains: query, mode: 'insensitive' } } },
-        { user: { lastName: { contains: query, mode: 'insensitive' } } },
-        { clinicName: { contains: query, mode: 'insensitive' } },
-      ];
+    // Fiecare cuvânt din căutare trebuie să se regăsească în prenume, nume sau clinică,
+    // deci "Ion Popescu" găsește un medic cu prenumele Ion și numele Popescu.
+    // Titlul "Dr." / "Dr" este ignorat.
+    const nameTokens = (query ?? '')
+      .split(/\s+/)
+      .filter((token) => token.length > 0 && !/^dr\.?$/i.test(token))
+      .map(escapeLike);
+    if (nameTokens.length > 0) {
+      where.AND = nameTokens.map((token) => ({
+        OR: [
+          { user: { firstName: { contains: token, mode: 'insensitive' as const } } },
+          { user: { lastName: { contains: token, mode: 'insensitive' as const } } },
+          { clinicName: { contains: token, mode: 'insensitive' as const } },
+        ],
+      }));
     }
 
     const [total, doctors] = await Promise.all([
@@ -40,6 +54,8 @@ export class DoctorsService {
         where,
         skip,
         take: limit,
+        // Ordine stabilă, altfel paginarea poate repeta sau sări medici între pagini
+        orderBy: [{ user: { lastName: 'asc' } }, { user: { firstName: 'asc' } }, { id: 'asc' }],
         include: {
           user: {
             select: { id: true, firstName: true, lastName: true, email: true },
