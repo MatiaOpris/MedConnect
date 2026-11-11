@@ -1,5 +1,12 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
   
@@ -22,7 +29,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     } catch {
       // ignore
     }
-    throw new Error(errorMessage);
+    throw new ApiError(response.status, errorMessage);
   }
 
   return response.json();
