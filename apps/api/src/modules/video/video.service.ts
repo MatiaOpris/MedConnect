@@ -1,8 +1,3 @@
-import { Injectable } from '@nestjs/common';
-import { VideoProvider } from './interfaces/video-provider.interface';
-import { JitsiVideoProvider } from './providers/jitsi-video.provider';
-import { DailyVideoProvider } from './providers/daily-video.provider';
-import { VideoRoomCredentials } from '@medconnect/shared';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { CreateVideoRoomResponse, CreateVideoTokenResponse } from '@medconnect/shared';
 import { VIDEO_PROVIDER, VideoProvider } from './interfaces/video-provider.interface';

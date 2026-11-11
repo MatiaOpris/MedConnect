@@ -1,6 +1,4 @@
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
-import { Header } from './components/common/Header';
-import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
 import { StartCallCard } from './components/video/StartCallCard';
 import { VideoCallPage } from './pages/VideoCallPage';
 import { UiShowcase } from './pages/UiShowcase';

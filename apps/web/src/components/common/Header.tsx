@@ -1,5 +1,4 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, Calendar, Search, LogIn } from 'lucide-react';
 import { Activity, Calendar, Search, LogIn, LogOut, Shield } from 'lucide-react';
 import { Button } from '../ui/button';
 import { ThemeToggle } from './ThemeToggle';
