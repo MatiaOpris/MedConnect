@@ -151,11 +151,14 @@ model Appointment {
 
   consultationNote ConsultationNote?
 
-  // NOTE for raw SQL migration:
-  // An exclusion constraint using GiST is applied in the initial migration:
-  // ALTER TABLE appointments ADD CONSTRAINT no_overlapping_appointments
-  // EXCLUDE USING gist (doctor_id WITH =, tstzrange(start_time, end_time) WITH &&)
-  // WHERE (status NOT IN ('CANCELLED', 'REJECTED'));
+  // NOTE for raw SQL migrations (Prisma nu le poate exprima în schemă):
+  // - exclusion constraint GiST din migrația inițială:
+  //   ALTER TABLE appointments ADD CONSTRAINT no_overlapping_appointments
+  //   EXCLUDE USING gist (doctor_id WITH =, tsrange(start_time, end_time) WITH &&)
+  //   WHERE (status NOT IN ('CANCELLED', 'REJECTED'));
+  // - CHECK appointments_time_range_check: end_time > start_time
+  @@index([patientId, startTime])
+  @@index([doctorId, startTime])
   @@map("appointments")
 }
 
