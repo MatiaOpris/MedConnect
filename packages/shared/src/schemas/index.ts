@@ -83,3 +83,55 @@ export const aiTriageSchema = z.object({
 });
 
 export type AiTriageInput = z.infer<typeof aiTriageSchema>;
+
+const consultationDurationSchema = z
+  .number({ invalid_type_error: 'Durata trebuie să fie un număr de minute' })
+  .int('Durata trebuie să fie un număr întreg de minute')
+  .min(5, 'Durata minimă a unei consultații este 5 minute')
+  .max(240, 'Durata maximă a unei consultații este 240 de minute');
+
+const consultationPriceSchema = z
+  .number({ invalid_type_error: 'Prețul trebuie să fie un număr' })
+  .min(0, 'Prețul nu poate fi negativ')
+  .max(100000, 'Prețul este prea mare');
+
+export const consultationTypeInputSchema = z.object({
+  type: z.nativeEnum(ConsultationType, {
+    errorMap: () => ({ message: 'Tipul consultației trebuie să fie IN_PERSON sau ONLINE' }),
+  }),
+  durationMinutes: consultationDurationSchema,
+  price: consultationPriceSchema,
+});
+
+export type ConsultationTypeInput = z.infer<typeof consultationTypeInputSchema>;
+
+export const updateConsultationTypeSchema = z
+  .object({
+    durationMinutes: consultationDurationSchema,
+    price: consultationPriceSchema,
+  })
+  .partial()
+  .refine((value) => value.durationMinutes !== undefined || value.price !== undefined, {
+    message: 'Trimiteți cel puțin durata sau prețul',
+  });
+
+export type UpdateConsultationTypeInput = z.infer<typeof updateConsultationTypeSchema>;
+export const createVideoRoomResponseSchema = z.object({
+  roomName: z.string().min(1),
+  roomUrl: z.string().url(),
+  expiresAt: z.string().datetime(),
+});
+
+export const createVideoTokenRequestSchema = z.object({
+  userName: z.string().trim().min(1, 'Numele este obligatoriu').max(50, 'Numele poate avea maximum 50 de caractere'),
+});
+
+export const createVideoTokenResponseSchema = z.object({
+  roomName: z.string().min(1),
+  roomUrl: z.string().url(),
+  token: z.string().min(1),
+});
+
+export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSchema>;
+export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
+export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;

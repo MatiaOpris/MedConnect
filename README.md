@@ -77,14 +77,31 @@ MedConnect/
 
 ## 🚀 Ghid de Pornire Rapidă
 
+### Cerințe
+- **Node.js 20 sau mai nou** (cu npm 10+)
+- **Docker Desktop** pornit (pentru PostgreSQL și serverul de email local)
+- Pentru aplicațiile desktop: Rust (Tauri) — opțional
+
 ### 1. Clonare și Instalare Dependențe
 ```bash
 git clone https://github.com/MatiaOpris/MedConnect.git
 cd MedConnect
-npm install
+npm run setup
 ```
+`npm run setup` face trei lucruri:
+1. `npm install` — instalează dependențele tuturor workspace-urilor;
+2. `npm run build:shared` — compilează pachetul `@medconnect/shared` (API-ul și web-ul îl importă din `dist/`, deci fără acest pas nu pornesc);
+3. `npm run setup:env` — creează `apps/api/.env` și `apps/web/.env.local` din șabloanele `.env.example`. Fișierele existente nu sunt suprascrise.
 
-### 2. Pornire Mediu Local (Docker)
+> Dacă preferi pașii manuali: `npm install`, apoi `npm run build:shared`, apoi copiază manual fiecare `.env.example`.
+
+### 2. Start the Local Environment (Docker) - one command
+```bash
+npm run setup:local
+```
+It creates the missing `.env` files, starts PostgreSQL + Inbucket (and waits until they are healthy), generates the Prisma client, syncs the schema and runs the seed. You can run it again any time. The ports can be changed with env variables (`POSTGRES_PORT`, `SMTP_PORT`, `MAIL_UI_PORT`).
+
+The steps one by one, if you want to do them by hand:
 Porniți containerele de PostgreSQL și Inbucket SMTP:
 ```bash
 npm run docker:up
@@ -124,6 +141,21 @@ npm run dev:web
 ```
 *Aplicația Web va fi accesibilă la: `http://localhost:5173`*
 
+> `npm run dev:api` și `npm run dev:web` recompilează automat `@medconnect/shared` înainte de pornire. Dacă modifici pachetul `shared` cât timp serverele rulează, repornește-le sau rulează `npm run build:shared`.
+
+### Comenzi utile
+| Comandă | Ce face |
+| :--- | :--- |
+| `npm run build` | Compilează `shared`, apoi web și API |
+| `npm test` | Rulează testele din toate workspace-urile |
+| `npm run type-check` | Verificare TypeScript pentru tot monorepo-ul |
+| `npm run docker:down` | Oprește containerele locale |
+
+### Probleme frecvente
+- **`Cannot find module '@medconnect/shared'` sau erori de tipuri la build:** rulează `npm run build:shared`.
+- **`Nu s-a putut stabili conexiunea la PostgreSQL`:** pornește Docker Desktop, apoi `npm run docker:up`.
+- **Portul 5173 este ocupat:** Vite rulează cu `strictPort` (necesar pentru Tauri/Electron); oprește procesul care folosește portul.
+
 ---
 
 ### Mod Desktop (Tauri & Electron):
@@ -158,5 +190,12 @@ Când baza de date aruncă codul de eroare `23P01` (`exclusion_violation`), filt
 ### 2. Lucru în Paralel cu MSW (Frontend-First)
 Pentru ca echipa de frontend să nu fie blocată de backend, în `apps/web/src/mocks` este configurat un Mock Service Worker. Prin setarea `VITE_ENABLE_MSW=true` în `.env.local`, frontend-ul primește date mock realiste imediat.
 
-### 3. Mod Întunecat (Dark Mode)
+### 3. API Contract and Mock Server
+The OpenAPI contract for the demo flow is in `docs/openapi.yaml` (routes marked `x-status: planned` are not in the backend yet). The frontend can work without the backend by starting the mock:
+```bash
+npm run mock:api   # http://localhost:4010 (Prism, answers are built from the examples in the contract)
+```
+The backend is still the source of truth (`/api/docs-json`), so keep the contract in sync when routes change.
+
+### 4. Mod Întunecat (Dark Mode)
 Design system-ul folosește variabile CSS HSL în `apps/web/src/styles/globals.css`. Trecerea între modul luminos și întunecat se face instantaneu prin comutarea clasei `.dark` pe elementul `<html>`.

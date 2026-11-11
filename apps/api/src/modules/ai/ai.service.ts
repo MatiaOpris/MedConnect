@@ -16,6 +16,7 @@ export class AiService {
     const specialtyNames = specialties.map((s) => s.name).join(', ');
 
     // 2. Anonymized prompt - contains strictly symptoms without PII
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- schelet pentru apelul LLM, încă nefolosit
     const systemPrompt = `Ești un asistent medical virtual de orientare pentru triaj.
 Răspunde DOAR cu specialitatea medicală cea mai potrivită dintre: ${specialtyNames}.
 Adaugă o scurtă justificare de 2 fraze. Nu pune diagnostice sigure.`;

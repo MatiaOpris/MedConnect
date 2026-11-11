@@ -1,26 +1,21 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { VideoProvider } from './interfaces/video-provider.interface';
-import { JitsiVideoProvider } from './providers/jitsi-video.provider';
-import { DailyVideoProvider } from './providers/daily-video.provider';
-import { VideoRoomCredentials } from '@medconnect/shared';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CreateVideoRoomResponse, CreateVideoTokenResponse } from '@medconnect/shared';
+import { VIDEO_PROVIDER, VideoProvider } from './interfaces/video-provider.interface';
 
 @Injectable()
 export class VideoService {
-  private readonly provider: VideoProvider;
+  constructor(@Inject(VIDEO_PROVIDER) private readonly provider: VideoProvider) {}
 
-  constructor(
-    private jitsiProvider: JitsiVideoProvider,
-    private dailyProvider: DailyVideoProvider,
-  ) {
-    const choice = process.env.VIDEO_PROVIDER?.toLowerCase();
-    this.provider = choice === 'daily' ? this.dailyProvider : this.jitsiProvider;
+  async createRoom(name?: string): Promise<CreateVideoRoomResponse> {
+    const room = await this.provider.createRoom(name ? { name } : undefined);
+    return { ...room, expiresAt: room.expiresAt.toISOString() };
   }
 
-  async createRoom(roomName: string): Promise<VideoRoomCredentials> {
-    return this.provider.createRoom(roomName);
-  }
+  async createJoinToken(roomName: string, userName: string): Promise<CreateVideoTokenResponse> {
+    const room = await this.provider.getRoom(roomName);
+    if (!room) throw new NotFoundException('Apelul nu mai este disponibil.');
 
-  async deleteRoom(roomName: string): Promise<void> {
-    return this.provider.deleteRoom(roomName);
+    const { token } = await this.provider.createJoinToken({ roomName, userName });
+    return { ...room, token };
   }
 }
