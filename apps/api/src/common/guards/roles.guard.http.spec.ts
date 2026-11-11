@@ -78,9 +78,7 @@ describe('Acces pe roluri (HTTP)', () => {
     ];
 
     it.each(adminRoutes)('pacientul primește 403 pe %s %s', async (method, url) => {
-      const res = await request(app.getHttpServer())
-        [method](url)
-        .set('x-test-role', UserRole.PATIENT);
+      const res = await request(app.getHttpServer())[method](url).set('x-test-role', UserRole.PATIENT);
 
       expect(res.status).toBe(403);
       expect(res.body.statusCode).toBe(403);
@@ -88,9 +86,7 @@ describe('Acces pe roluri (HTTP)', () => {
     });
 
     it.each(adminRoutes)('medicul primește 403 pe %s %s', async (method, url) => {
-      const res = await request(app.getHttpServer())
-        [method](url)
-        .set('x-test-role', UserRole.DOCTOR);
+      const res = await request(app.getHttpServer())[method](url).set('x-test-role', UserRole.DOCTOR);
 
       expect(res.status).toBe(403);
     });
