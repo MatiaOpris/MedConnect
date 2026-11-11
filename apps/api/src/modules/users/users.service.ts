@@ -35,6 +35,11 @@ export class UsersService {
   }
 
   async updateContactInfo(userId: string, data: { firstName?: string; lastName?: string; phoneNumber?: string }) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('Utilizatorul nu a fost găsit.');
+    }
+
     return this.prisma.user.update({
       where: { id: userId },
       data,
