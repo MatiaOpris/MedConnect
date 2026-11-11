@@ -1,6 +1,4 @@
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
-import { Header } from './components/common/Header';
-import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
 import { UiShowcase } from './pages/UiShowcase';
 import { AppLayout } from './components/common/AppLayout';
 import { Button } from './components/ui/button';
@@ -102,18 +100,13 @@ function PlaceholderPage({ title, description }: { title: string; description: s
 
 export function App() {
   return (
-    <BrowserRouter>
-      <div className="min-h-screen flex flex-col bg-background text-foreground">
-        <Header />
-        <main className="flex-1">
-          <Routes>
-            <Route path="/ui" element={<UiShowcase />} />
     <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>
             {/* Home & General */}
             <Route path="/" element={<HomePage />} />
+            <Route path="/ui" element={<UiShowcase />} />
 
             {/* Authentication Routes (Sprint 1 - Issue #4) */}
             <Route path="/login" element={<LoginPage />} />
