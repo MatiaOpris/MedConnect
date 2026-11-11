@@ -1,0 +1,26 @@
+name: Web UI
+
+on:
+  push:
+    branches: [dragos-s1-tailwind-setup]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build:shared
+      - run: npm run type-check --workspace=@medconnect/web
+      - run: npm run test --workspace=@medconnect/web
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-ui-preview
+          path: apps/web/dist
