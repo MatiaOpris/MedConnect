@@ -1,19 +1,42 @@
+import { join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { configureWebStatic } from './common/web-static';
 import { Logger } from '@nestjs/common';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // În producție nu pornim cu secretul JWT implicit din cod (este public în repository).
+  if (isProduction && !process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET trebuie setat când NODE_ENV=production.');
+  }
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // În spatele proxy-ului platformei de hosting (TLS se termină acolo): IP-ul și protocolul corecte
+  if (isProduction) {
+    app.set('trust proxy', 1);
+  }
 
   // Global prefix
   app.setGlobalPrefix('api');
 
   // Cookies
   app.use(cookieParser());
+
+  // Mediu de test: același proces servește și frontend-ul construit (SERVE_WEB=true)
+  if (process.env.SERVE_WEB === 'true') {
+    configureWebStatic(
+      app,
+      process.env.WEB_DIST_DIR ?? join(__dirname, '..', '..', 'web', 'dist'),
+    );
+  }
 
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
@@ -25,6 +48,7 @@ async function bootstrap() {
       'http://127.0.0.1:5173',
       'tauri://localhost',          // Tauri macOS/Linux
       'http://tauri.localhost',     // Tauri Windows
+      ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
     ],
     credentials: true,
   });
