@@ -1,12 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
+import { DUMMY_PASSWORD_HASH, PASSWORD_HASH_OPTIONS } from './auth.password';
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma, Role } from '@prisma/client';
 import { UserRole } from '@medconnect/shared';
 
 jest.mock('argon2', () => ({
+  argon2id: 2,
   hash: jest.fn().mockResolvedValue('$argon2id$hashed'),
   verify: jest.fn(),
 }));
@@ -99,7 +101,7 @@ describe('AuthService', () => {
 
       await service.registerPatient(input);
 
-      expect(argon2.hash).toHaveBeenCalledWith(input.password);
+      expect(argon2.hash).toHaveBeenCalledWith(input.password, PASSWORD_HASH_OPTIONS);
       expect(mockPrisma.user.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ passwordHash: '$argon2id$hashed' }),
@@ -193,7 +195,7 @@ describe('AuthService', () => {
 
       await service.registerDoctor(doctorInput);
 
-      expect(argon2.hash).toHaveBeenCalledWith(doctorInput.password);
+      expect(argon2.hash).toHaveBeenCalledWith(doctorInput.password, PASSWORD_HASH_OPTIONS);
       expect(mockPrisma.user.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ passwordHash: '$argon2id$hashed' }),
@@ -295,9 +297,43 @@ describe('AuthService', () => {
         service.login({ email: 'nimeni@ex.com', password: 'Parola123!' }),
       ).rejects.toThrow(UnauthorizedException);
     });
+
+    it('la email inexistent rulează argon2.verify pe hash-ul dummy', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(null);
+      (argon2.verify as jest.Mock).mockResolvedValue(true);
+
+      await expect(
+        service.login({ email: 'nimeni@ex.com', password: 'x' }),
+      ).rejects.toThrow('Email sau parolă incorectă.');
+      expect(argon2.verify).toHaveBeenCalledWith(DUMMY_PASSWORD_HASH, 'x');
+    });
+
+    it('hash stricat în DB: 401 generic (nu 500) și eroarea e logată fără email', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({ ...mockUser, passwordHash: 'nu-e-hash' });
+      (argon2.verify as jest.Mock).mockRejectedValue(new Error('pchstr must contain a $'));
+      const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      await expect(
+        service.login({ email: mockUser.email, password: 'Parola123!' }),
+      ).rejects.toThrow(new UnauthorizedException('Email sau parolă incorectă.'));
+
+      expect(logged).toHaveBeenCalledTimes(1);
+      const message = String(logged.mock.calls[0][0]);
+      expect(message).toContain(mockUser.id);
+      expect(message).toContain('pchstr must contain a $');
+      expect(message).not.toContain(mockUser.email);
+      expect(mockJwt.sign).not.toHaveBeenCalled();
+      logged.mockRestore();
+    });
   });
 
   describe('generateToken', () => {
+    const env = process.env.JWT_EXPIRES_IN;
+    afterEach(() => {
+      if (env === undefined) delete process.env.JWT_EXPIRES_IN;
+      else process.env.JWT_EXPIRES_IN = env;
+    });
+
     it('generează JWT cu sub, email și rol', () => {
       service.generateToken('uuid-1', 'test@example.com', Role.ADMIN);
 
@@ -305,6 +341,18 @@ describe('AuthService', () => {
         { sub: 'uuid-1', email: 'test@example.com', role: Role.ADMIN },
         expect.any(Object),
       );
+    });
+
+    it('expiresIn (secunde) vine din JWT_EXPIRES_IN, ca maxAge-ul cookie-ului', () => {
+      process.env.JWT_EXPIRES_IN = '2 hours';
+      service.generateToken('uuid-1', 'test@example.com', Role.ADMIN);
+      expect(mockJwt.sign).toHaveBeenCalledWith(expect.any(Object), { expiresIn: 7200 });
+    });
+
+    it('implicit 7 zile când JWT_EXPIRES_IN lipsește', () => {
+      delete process.env.JWT_EXPIRES_IN;
+      service.generateToken('uuid-1', 'test@example.com', Role.ADMIN);
+      expect(mockJwt.sign).toHaveBeenCalledWith(expect.any(Object), { expiresIn: 604_800 });
     });
   });
 });

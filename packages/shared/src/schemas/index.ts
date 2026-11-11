@@ -9,7 +9,7 @@ const emailSchema = z
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(8, 'Parola trebuie să aibă minim 8 caractere'),
+  password: z.string().min(1, 'Parola este obligatorie'),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -1,9 +1,13 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../database/prisma.service';
 import * as argon2 from 'argon2';
 import { Prisma, Role, DoctorApprovalStatus, ConsultationType } from '@prisma/client';
+import { getAuthTokenTtlSeconds } from './auth.cookie';
+import { DUMMY_PASSWORD_HASH, hashPassword } from './auth.password';
 import { RegisterPatientInput, RegisterDoctorInput, LoginInput } from '@medconnect/shared';
+
+const INVALID_CREDENTIALS_MESSAGE = 'Email sau parolă incorectă.';
 
 const EMAIL_TAKEN_MESSAGE = 'O adresă de email identică este deja înregistrată.';
 
@@ -22,6 +26,8 @@ function isEmailUniqueViolation(e: unknown): boolean {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -35,7 +41,7 @@ export class AuthService {
       throw new ConflictException(EMAIL_TAKEN_MESSAGE);
     }
 
-    const passwordHash = await argon2.hash(data.password);
+    const passwordHash = await hashPassword(data.password);
 
     let user;
     try {
@@ -83,7 +89,7 @@ export class AuthService {
       throw new ConflictException(EMAIL_TAKEN_MESSAGE);
     }
 
-    const passwordHash = await argon2.hash(data.password);
+    const passwordHash = await hashPassword(data.password);
 
     // Un ID trimis de două ori ar încălca cheia unică (doctor, specialitate).
     const specialtyIds = [...new Set(data.specialtyIds)];
@@ -145,13 +151,14 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { email: data.email },
     });
-    if (!user) {
-      throw new UnauthorizedException('Email sau parolă incorectă.');
-    }
-
-    const isMatch = await argon2.verify(user.passwordHash, data.password);
-    if (!isMatch) {
-      throw new UnauthorizedException('Email sau parolă incorectă.');
+    // Emailul inexistent trece tot prin argon2 (hash dummy), ca timpul să nu-l dezvăluie.
+    const isMatch = await this.verifyPassword(
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+      data.password,
+      user?.id,
+    );
+    if (!user || !isMatch) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
     const safeUser = {
@@ -170,10 +177,25 @@ export class AuthService {
     return { user: safeUser, token };
   }
 
+  /**
+   * Un hash stricat în baza de date (sau o eroare argon2) nu devine 500: clientul primește
+   * același 401, iar eroarea se loghează (fără email) ca să poată fi reparată.
+   */
+  private async verifyPassword(hash: string, password: string, userId?: string): Promise<boolean> {
+    try {
+      return (await argon2.verify(hash, password)) === true;
+    } catch (e) {
+      const subject = userId ? `utilizatorul ${userId}` : 'hash-ul dummy';
+      const reason = e instanceof Error ? e.message : String(e);
+      this.logger.error(`argon2.verify a eșuat pentru ${subject}: ${reason}`);
+      return false;
+    }
+  }
+
   generateToken(userId: string, email: string, role: string): string {
     return this.jwtService.sign(
       { sub: userId, email, role },
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' },
+      { expiresIn: getAuthTokenTtlSeconds() },
     );
   }
 }

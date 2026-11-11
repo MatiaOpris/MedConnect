@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { configureWebStatic } from './common/web-static';
+import { AUTH_COOKIE_NAME } from './modules/auth/auth.cookie';
 import { Logger } from '@nestjs/common';
 
 async function bootstrap() {
@@ -66,7 +67,7 @@ async function bootstrap() {
     .addTag('Programări')
     .addTag('Admin')
     .addTag('Inteligență Artificială')
-    .addCookieAuth('medconnect_auth_token')
+    .addCookieAuth(AUTH_COOKIE_NAME)
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
