@@ -82,7 +82,7 @@ model DoctorProfile {
   clinicName      String               @map("clinic_name")
   city            String               @default("București")
   experienceYears Int                  @default(0) @map("experience_years")
-  consultationFee Float                @default(150.0) @map("consultation_fee")
+  consultationFee Decimal              @default(150.00) @map("consultation_fee") @db.Decimal(10, 2)
   approvalStatus  DoctorApprovalStatus @default(PENDING) @map("approval_status")
   bio             String?
   createdAt       DateTime             @default(now()) @map("created_at")
@@ -113,7 +113,7 @@ model DoctorConsultationType {
   doctor          DoctorProfile    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   type            ConsultationType
   durationMinutes Int              @default(30) @map("duration_minutes")
-  price           Float            @map("price")
+  price           Decimal          @map("price") @db.Decimal(10, 2)
 
   @@unique([doctorId, type])
   @@map("doctor_consultation_types")
@@ -143,7 +143,7 @@ model Appointment {
   status             AppointmentStatus @default(PENDING)
   startTime          DateTime          @map("start_time")
   endTime            DateTime          @map("end_time")
-  price              Float
+  price              Decimal          @db.Decimal(10, 2)
   videoRoomUrl       String?           @map("video_room_url")
   cancellationReason String?           @map("cancellation_reason")
   createdAt          DateTime          @default(now()) @map("created_at")
