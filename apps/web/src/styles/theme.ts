@@ -12,7 +12,11 @@ export function getInitialTheme(): Theme {
     // Storage can be disabled by browser settings.
   }
 
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  return 'light';
 }
 
 export function applyTheme(theme: Theme) {
