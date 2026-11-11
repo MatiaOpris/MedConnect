@@ -44,8 +44,8 @@ describe('specialties migration', () => {
   );
 
   it('creates the specialties table with a unique name', () => {
-    expect(sql).toContain('CREATE TABLE "specialties"');
-    expect(sql).toContain('CREATE UNIQUE INDEX "specialties_name_key"');
+    expect(sql).toMatch(/CREATE TABLE (IF NOT EXISTS )?"specialties"/);
+    expect(sql).toMatch(/CREATE UNIQUE INDEX (IF NOT EXISTS )?"specialties_name_key"/);
   });
 
   it('inserts several test specialties idempotently', () => {

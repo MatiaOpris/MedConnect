@@ -1,5 +1,5 @@
 -- CreateTable
-CREATE TABLE "specialties" (
+CREATE TABLE IF NOT EXISTS "specialties" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
@@ -9,7 +9,7 @@ CREATE TABLE "specialties" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "specialties_name_key" ON "specialties"("name");
+CREATE UNIQUE INDEX IF NOT EXISTS "specialties_name_key" ON "specialties"("name");
 
 -- Reference data: a few specialties available from the very first migration.
 -- Idempotent on the unique name, so the Prisma seed (prisma/seed.ts) can upsert the same rows.
