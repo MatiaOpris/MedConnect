@@ -1,17 +1,37 @@
--- CreateEnum
-CREATE TYPE IF NOT EXISTS "Role" AS ENUM ('PATIENT', 'DOCTOR', 'ADMIN');
+-- CreateEnum Role (Safe / Idempotent)
+DO $$ BEGIN
+    CREATE TYPE "Role" AS ENUM ('PATIENT', 'DOCTOR', 'ADMIN');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
--- CreateEnum
-CREATE TYPE IF NOT EXISTS "DoctorApprovalStatus" AS ENUM ('PENDING', 'APPROVED', 'SUSPENDED');
+-- CreateEnum DoctorApprovalStatus
+DO $$ BEGIN
+    CREATE TYPE "DoctorApprovalStatus" AS ENUM ('PENDING', 'APPROVED', 'SUSPENDED');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
--- CreateEnum
-CREATE TYPE IF NOT EXISTS "AppointmentStatus" AS ENUM ('PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED');
+-- CreateEnum AppointmentStatus
+DO $$ BEGIN
+    CREATE TYPE "AppointmentStatus" AS ENUM ('PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
--- CreateEnum
-CREATE TYPE IF NOT EXISTS "ConsultationType" AS ENUM ('IN_PERSON', 'ONLINE');
+-- CreateEnum ConsultationType
+DO $$ BEGIN
+    CREATE TYPE "ConsultationType" AS ENUM ('IN_PERSON', 'ONLINE');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
--- CreateEnum
-CREATE TYPE IF NOT EXISTS "DayOfWeek" AS ENUM ('MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY');
+-- CreateEnum DayOfWeek
+DO $$ BEGIN
+    CREATE TYPE "DayOfWeek" AS ENUM ('MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- CreateTable
 CREATE TABLE "users" (
