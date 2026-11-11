@@ -33,7 +33,7 @@ CREATE TABLE "users" (
 );
 
 -- CreateTable
-CREATE TABLE "specialties" (
+CREATE TABLE "specialties" IF NOT EXISTS (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
