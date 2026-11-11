@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Activity, Calendar, Search, LogIn, LogOut, Shield } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -25,7 +24,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container max-w-6xl mx-auto flex h-16 items-center justify-between px-4">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-y-2 px-4 py-2 lg:h-16 lg:flex-nowrap lg:py-0">
         <Link to="/" className="flex items-center gap-2.5 font-bold text-xl tracking-tight text-primary">
           <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
             <Activity className="h-5 w-5" />
@@ -33,7 +32,10 @@ export function Header() {
           <span>MedConnect</span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground" aria-label="Main Navigation">
+        <nav
+          aria-label="Navigare principală"
+          className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground lg:order-none lg:w-auto lg:gap-6"
+        >
           <Link to="/search" className="transition-colors hover:text-foreground flex items-center gap-1.5">
             <Search className="h-4 w-4" />
             Căutare Medici
@@ -53,7 +55,7 @@ export function Header() {
           </Link>
         </nav>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <ThemeToggle />
 
           {isAuthenticated ? (

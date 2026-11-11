@@ -1,12 +1,9 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
-import { Header } from './components/common/Header';
-import { GDPRConsentBanner } from './components/common/GDPRConsentBanner';
+import { AppLayout } from './components/common/AppLayout';
 import { Button } from './components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './components/ui/card';
+import { Card, CardHeader, CardTitle, CardDescription } from './components/ui/card';
 import { Badge } from './components/ui/badge';
 import { Search, Calendar, Video, Sparkles } from 'lucide-react';
-
 import { AuthProvider } from './features/auth/context/AuthContext';
 import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
@@ -17,7 +14,7 @@ import { RoleViewPage } from './features/dashboard/RoleViewPage';
 
 function HomePage() {
   return (
-    <div className="container max-w-6xl mx-auto px-4 py-12 space-y-16">
+    <div className="py-12 space-y-16">
       {/* Hero section */}
       <section className="text-center space-y-6 max-w-3xl mx-auto">
         <Badge variant="secondary" className="px-3 py-1 text-sm font-medium">
@@ -90,7 +87,7 @@ function HomePage() {
 
 function PlaceholderPage({ title, description }: { title: string; description: string }) {
   return (
-    <div className="container max-w-4xl mx-auto px-4 py-16 text-center space-y-4">
+    <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
       <h2 className="text-3xl font-bold text-foreground">{title}</h2>
       <p className="text-muted-foreground">{description}</p>
       <Link to="/">
@@ -104,153 +101,149 @@ export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="min-h-screen flex flex-col bg-background text-foreground">
-          <Header />
-          <main className="flex-1">
-            <Routes>
-              {/* Home & General */}
-              <Route path="/" element={<HomePage />} />
+        <Routes>
+          <Route element={<AppLayout />}>
+            {/* Home & General */}
+            <Route path="/" element={<HomePage />} />
 
-              {/* Authentication Routes (Sprint 1 - Issue #4) */}
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
+            {/* Authentication Routes (Sprint 1 - Issue #4) */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-              {/* User Dashboard & Navigation (Sprint 1 - Issue #78) */}
-              <Route path="/dashboard" element={<DashboardPage />} />
+            {/* User Dashboard & Navigation (Sprint 1 - Issue #78) */}
+            <Route path="/dashboard" element={<DashboardPage />} />
 
-              {/* Patient routes */}
-              <Route
-                path="/appointments"
-                element={
-                  <RoleViewPage
-                    title="My Appointments"
-                    subtitle="Schedule and view past or upcoming medical consultations"
-                    role="patient"
-                    actionLabel="Book Appointment"
-                  />
-                }
-              />
-              <Route
-                path="/records"
-                element={
-                  <RoleViewPage
-                    title="Medical Records"
-                    subtitle="Lab results, medical certificates, and diagnostic history"
-                    role="patient"
-                  />
-                }
-              />
-              <Route
-                path="/prescriptions"
-                element={
-                  <RoleViewPage
-                    title="Prescriptions"
-                    subtitle="Active and completed prescriptions prescribed by your physicians"
-                    role="patient"
-                  />
-                }
-              />
+            {/* Patient routes */}
+            <Route
+              path="/appointments"
+              element={
+                <RoleViewPage
+                  title="My Appointments"
+                  subtitle="Schedule and view past or upcoming medical consultations"
+                  role="patient"
+                  actionLabel="Book Appointment"
+                />
+              }
+            />
+            <Route
+              path="/records"
+              element={
+                <RoleViewPage
+                  title="Medical Records"
+                  subtitle="Lab results, medical certificates, and diagnostic history"
+                  role="patient"
+                />
+              }
+            />
+            <Route
+              path="/prescriptions"
+              element={
+                <RoleViewPage
+                  title="Prescriptions"
+                  subtitle="Active and completed prescriptions prescribed by your physicians"
+                  role="patient"
+                />
+              }
+            />
 
-              {/* Doctor routes */}
-              <Route
-                path="/patients"
-                element={
-                  <RoleViewPage
-                    title="Patients Directory"
-                    subtitle="Assigned patient roster, medical charts, and consult notes"
-                    role="doctor"
-                    actionLabel="New Patient Record"
-                  />
-                }
-              />
-              <Route
-                path="/schedule"
-                element={
-                  <RoleViewPage
-                    title="Daily Schedule"
-                    subtitle="Shift times, consultation slots, and patient arrivals"
-                    role="doctor"
-                  />
-                }
-              />
-              <Route
-                path="/consultations"
-                element={
-                  <RoleViewPage
-                    title="Consultation Orders"
-                    subtitle="Active consultation notes, diagnostics, and prescriptions"
-                    role="doctor"
-                  />
-                }
-              />
+            {/* Doctor routes */}
+            <Route
+              path="/patients"
+              element={
+                <RoleViewPage
+                  title="Patients Directory"
+                  subtitle="Assigned patient roster, medical charts, and consult notes"
+                  role="doctor"
+                  actionLabel="New Patient Record"
+                />
+              }
+            />
+            <Route
+              path="/schedule"
+              element={
+                <RoleViewPage
+                  title="Daily Schedule"
+                  subtitle="Shift times, consultation slots, and patient arrivals"
+                  role="doctor"
+                />
+              }
+            />
+            <Route
+              path="/consultations"
+              element={
+                <RoleViewPage
+                  title="Consultation Orders"
+                  subtitle="Active consultation notes, diagnostics, and prescriptions"
+                  role="doctor"
+                />
+              }
+            />
 
-              {/* Admin routes */}
-              <Route
-                path="/admin/users"
-                element={
-                  <RoleViewPage
-                    title="User Management"
-                    subtitle="Manage accounts and permissions for doctors, staff, and patients"
-                    role="admin"
-                    actionLabel="Add New User"
-                  />
-                }
-              />
-              <Route
-                path="/admin/departments"
-                element={
-                  <RoleViewPage
-                    title="Clinics & Departments"
-                    subtitle="Manage hospital wards, clinic branches, and medical facilities"
-                    role="admin"
-                  />
-                }
-              />
-              <Route
-                path="/admin/analytics"
-                element={
-                  <RoleViewPage
-                    title="System Analytics"
-                    subtitle="Platform telemetry, patient throughput, and system health"
-                    role="admin"
-                  />
-                }
-              />
+            {/* Admin routes */}
+            <Route
+              path="/admin/users"
+              element={
+                <RoleViewPage
+                  title="User Management"
+                  subtitle="Manage accounts and permissions for doctors, staff, and patients"
+                  role="admin"
+                  actionLabel="Add New User"
+                />
+              }
+            />
+            <Route
+              path="/admin/departments"
+              element={
+                <RoleViewPage
+                  title="Clinics & Departments"
+                  subtitle="Manage hospital wards, clinic branches, and medical facilities"
+                  role="admin"
+                />
+              }
+            />
+            <Route
+              path="/admin/analytics"
+              element={
+                <RoleViewPage
+                  title="System Analytics"
+                  subtitle="Platform telemetry, patient throughput, and system health"
+                  role="admin"
+                />
+              }
+            />
 
-              {/* Other modules (Matia placeholders) */}
-              <Route
-                path="/search"
-                element={
-                  <PlaceholderPage
-                    title="Căutare Medici"
-                    description="Ecranul de căutare conform Issue #12 & #13 (filtrare după specialitate, nume sau oraș)."
-                  />
-                }
-              />
-              <Route
-                path="/ai-triage"
-                element={
-                  <PlaceholderPage
-                    title="Triaj Asistat de AI"
-                    description="Endpoint & UI de triaj inteligent conform Issue #27 (disclaimer orientativ, fără date medicale PII)."
-                  />
-                }
-              />
-              <Route
-                path="/admin"
-                element={
-                  <PlaceholderPage
-                    title="Panou Administrator"
-                    description="Aprobare/suspendare medici și gestionare specialități conform Issue #10 & #15."
-                  />
-                }
-              />
-            </Routes>
-          </main>
-          <GDPRConsentBanner />
-        </div>
+            {/* Other modules (Matia placeholders) */}
+            <Route
+              path="/search"
+              element={
+                <PlaceholderPage
+                  title="Căutare Medici"
+                  description="Ecranul de căutare conform Issue #12 & #13 (filtrare după specialitate, nume sau oraș)."
+                />
+              }
+            />
+            <Route
+              path="/ai-triage"
+              element={
+                <PlaceholderPage
+                  title="Triaj Asistat de AI"
+                  description="Endpoint & UI de triaj inteligent conform Issue #27 (disclaimer orientativ, fără date medicale PII)."
+                />
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <PlaceholderPage
+                  title="Panou Administrator"
+                  description="Aprobare/suspendare medici și gestionare specialități conform Issue #10 & #15."
+                />
+              }
+            />
+          </Route>
+        </Routes>
       </BrowserRouter>
     </AuthProvider>
   );
