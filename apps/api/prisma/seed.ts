@@ -1,5 +1,6 @@
 import { PrismaClient, Role, DoctorApprovalStatus, ConsultationType, DayOfWeek } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { seedHistoricAppointments } from './seed-history';
 
 const prisma = new PrismaClient();
 
@@ -189,6 +190,10 @@ async function main() {
       },
     },
   });
+
+  // 3. Istoric demonstrativ: programări trecute cu notițe și recomandări (#125, #126)
+  const historicCount = await seedHistoricAppointments(prisma);
+  console.log(`Seeded ${historicCount} historic appointments with consultation notes.`);
 
   console.log('Seeding completed successfully!');
   console.log('Demo Credentials:');
