@@ -58,7 +58,17 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many login attempts from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          headers:
+            Retry-After:
+              description: Seconds until a new attempt is allowed
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/auth/logout:
     post:
       tags: [Auth]
@@ -307,6 +317,11 @@ components:
       schema: { type: string, format: uuid }
       example: 3f2b8c1e-6a4d-4e0a-9b57-0c1d2e3f4a5b
   responses:
+    BadRequest:
+      description: Invalid input (e.g. malformed email or missing fields)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
       description: Not logged in
       content:
@@ -359,7 +374,7 @@ components:
       required: [email, password]
       properties:
         email: { type: string, format: email, example: pacient@medconnect.local }
-        password: { type: string, minLength: 8, example: Parola123! }
+        password: { type: string, minLength: 1, example: Parola123! }
     RegisterPatient:
       type: object
       required: [email, password, firstName, lastName, gdprConsent]

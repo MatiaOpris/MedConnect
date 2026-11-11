@@ -60,7 +60,9 @@ Setate în `render.yaml`; le poți schimba din dashboard.
 | `SERVE_WEB=true` | API-ul servește și frontend-ul (`WEB_DIST_DIR` poate suprascrie folderul, implicit `apps/web/dist`) |
 | `DATABASE_URL` | legat automat la `medconnect-db` |
 | `JWT_SECRET` | generat de Render; **în producție API-ul nu pornește fără el** |
-| `JWT_EXPIRES_IN` | valabilitatea token-ului (`7d`) |
+| `JWT_EXPIRES_IN` | valabilitatea token-ului și a cookie-ului (`7d`; acceptă `15m`, `2 hours` etc.). O valoare invalidă oprește pornirea |
+| `COOKIE_SECURE` | opțional, `true`/`false` suprascrie regula „`Secure` doar în producție” |
+| `LOGIN_RATE_LIMIT` | opțional, încercări de login pe IP pe minut (implicit `10`); IP-ul real vine prin `trust proxy` |
 | `SEED_DEMO_DATA` | `true` creează datele demo la pornire |
 | `FRONTEND_URL` | opțional, adaugă un origin extra în CORS (necesar doar dacă frontend-ul rulează pe alt domeniu) |
 

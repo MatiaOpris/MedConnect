@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { PrismaService } from '../../../database/prisma.service';
+import { AUTH_COOKIE_NAME } from '../auth.cookie';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -11,8 +12,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromExtractors([
         (request: Request) => {
           // 1. Try httpOnly cookie
-          if (request?.cookies && request.cookies['medconnect_auth_token']) {
-            return request.cookies['medconnect_auth_token'];
+          if (request?.cookies && request.cookies[AUTH_COOKIE_NAME]) {
+            return request.cookies[AUTH_COOKIE_NAME];
           }
           // 2. Fallback to Authorization: Bearer
           return ExtractJwt.fromAuthHeaderAsBearerToken()(request);

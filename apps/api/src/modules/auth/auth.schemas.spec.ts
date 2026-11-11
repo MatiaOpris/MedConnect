@@ -24,6 +24,11 @@ describe('normalizarea emailului în schemele shared', () => {
     expect(out.email).toBe('ion@x.com');
   });
 
+  it('loginSchema: acceptă parolă scurtă, respinge parola goală', () => {
+    expect(loginSchema.parse({ email: 'ion@x.com', password: 'abc' }).password).toBe('abc');
+    expect(() => loginSchema.parse({ email: 'ion@x.com', password: '' })).toThrow();
+  });
+
   it('registerDoctorSchema moștenește normalizarea', () => {
     const out = registerDoctorSchema.parse({
       ...valid,
