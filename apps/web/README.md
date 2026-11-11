@@ -14,10 +14,10 @@ for Tailwind 3 compatibility. Do not overwrite these customized primitives blind
 
 ```tsx
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input } from '@/components/ui/text-input';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/feedback-alert';
 
 <Card>
   <CardHeader><CardTitle>Autentificare</CardTitle></CardHeader>
