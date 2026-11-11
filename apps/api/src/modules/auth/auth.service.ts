@@ -2,8 +2,23 @@ import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/co
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../database/prisma.service';
 import * as argon2 from 'argon2';
-import { Role, DoctorApprovalStatus, ConsultationType } from '@prisma/client';
+import { Prisma, Role, DoctorApprovalStatus, ConsultationType } from '@prisma/client';
 import { RegisterPatientInput, RegisterDoctorInput, LoginInput } from '@medconnect/shared';
+
+const EMAIL_TAKEN_MESSAGE = 'O adresă de email identică este deja înregistrată.';
+
+/**
+ * P2002 pe coloana `email`: o cerere concurentă a creat contul între verificarea
+ * `findUnique` și `create`. Alte încălcări de unicitate nu sunt despre email.
+ */
+function isEmailUniqueViolation(e: unknown): boolean {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') {
+    return false;
+  }
+  const target = e.meta?.target;
+  if (Array.isArray(target)) return target.includes('email');
+  return typeof target === 'string' && target.includes('email');
+}
 
 @Injectable()
 export class AuthService {
@@ -17,36 +32,44 @@ export class AuthService {
       where: { email: data.email },
     });
     if (existing) {
-      throw new ConflictException('O adresă de email identică este deja înregistrată.');
+      throw new ConflictException(EMAIL_TAKEN_MESSAGE);
     }
 
     const passwordHash = await argon2.hash(data.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: data.email,
-        passwordHash,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phoneNumber: data.phoneNumber,
-        role: Role.PATIENT,
-        gdprConsent: data.gdprConsent,
-        medicalRecord: {
-          create: {},
+    let user;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          email: data.email,
+          passwordHash,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          phoneNumber: data.phoneNumber,
+          role: Role.PATIENT,
+          gdprConsent: data.gdprConsent,
+          medicalRecord: {
+            create: {},
+          },
         },
-      },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        phoneNumber: true,
-        role: true,
-        gdprConsent: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          phoneNumber: true,
+          role: true,
+          gdprConsent: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+    } catch (e) {
+      if (isEmailUniqueViolation(e)) {
+        throw new ConflictException(EMAIL_TAKEN_MESSAGE);
+      }
+      throw e;
+    }
 
     const token = this.generateToken(user.id, user.email, user.role);
     return { user, token };
@@ -57,51 +80,62 @@ export class AuthService {
       where: { email: data.email },
     });
     if (existing) {
-      throw new ConflictException('O adresă de email identică este deja înregistrată.');
+      throw new ConflictException(EMAIL_TAKEN_MESSAGE);
     }
 
     const passwordHash = await argon2.hash(data.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: data.email,
-        passwordHash,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phoneNumber: data.phoneNumber,
-        role: Role.DOCTOR,
-        gdprConsent: data.gdprConsent,
-        doctorProfile: {
-          create: {
-            clinicName: data.clinicName,
-            city: data.city,
-            experienceYears: data.experienceYears,
-            consultationFee: data.consultationFee,
-            approvalStatus: DoctorApprovalStatus.PENDING,
-            specialties: {
-              create: data.specialtyIds.map((id) => ({ specialtyId: id })),
-            },
-            consultationTypes: {
-              create: [
-                { type: ConsultationType.IN_PERSON, durationMinutes: 30, price: data.consultationFee },
-                { type: ConsultationType.ONLINE, durationMinutes: 20, price: Math.round(data.consultationFee * 0.8) },
-              ],
+    // Un ID trimis de două ori ar încălca cheia unică (doctor, specialitate).
+    const specialtyIds = [...new Set(data.specialtyIds)];
+
+    let user;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          email: data.email,
+          passwordHash,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          phoneNumber: data.phoneNumber,
+          role: Role.DOCTOR,
+          gdprConsent: data.gdprConsent,
+          doctorProfile: {
+            create: {
+              clinicName: data.clinicName,
+              city: data.city,
+              experienceYears: data.experienceYears,
+              consultationFee: data.consultationFee,
+              approvalStatus: DoctorApprovalStatus.PENDING,
+              specialties: {
+                create: specialtyIds.map((id) => ({ specialtyId: id })),
+              },
+              consultationTypes: {
+                create: [
+                  { type: ConsultationType.IN_PERSON, durationMinutes: 30, price: data.consultationFee },
+                  { type: ConsultationType.ONLINE, durationMinutes: 20, price: Math.round(data.consultationFee * 0.8) },
+                ],
+              },
             },
           },
         },
-      },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        phoneNumber: true,
-        role: true,
-        gdprConsent: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          phoneNumber: true,
+          role: true,
+          gdprConsent: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+    } catch (e) {
+      if (isEmailUniqueViolation(e)) {
+        throw new ConflictException(EMAIL_TAKEN_MESSAGE);
+      }
+      throw e;
+    }
 
     const token = this.generateToken(user.id, user.email, user.role);
     return { user, token };

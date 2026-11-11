@@ -1,15 +1,21 @@
 import { z } from 'zod';
 import { UserRole, ConsultationType, DayOfWeek } from '../enums/index';
 
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Adresă de email invalidă');
+
 export const loginSchema = z.object({
-  email: z.string().email('Adresă de email invalidă'),
+  email: emailSchema,
   password: z.string().min(8, 'Parola trebuie să aibă minim 8 caractere'),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const registerPatientSchema = z.object({
-  email: z.string().email('Adresă de email invalidă'),
+  email: emailSchema,
   password: z
     .string()
     .min(8, 'Parola trebuie să aibă minim 8 caractere')
