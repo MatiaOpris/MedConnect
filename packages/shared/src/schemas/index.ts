@@ -199,6 +199,29 @@ export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSche
 export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
 export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;
 
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must look like YYYY-MM-DD');
+
+export const availabilityQuerySchema = z
+  .object({
+    from: isoDate,
+    to: isoDate,
+    type: z.nativeEnum(ConsultationType, {
+      errorMap: () => ({ message: 'Type must be IN_PERSON or ONLINE' }),
+    }),
+  })
+  .superRefine((value, ctx) => {
+    const from = Date.parse(`${value.from}T00:00:00Z`);
+    const to = Date.parse(`${value.to}T00:00:00Z`);
+    if (Number.isNaN(from) || Number.isNaN(to)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid date' });
+    } else if (to < from) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'The end date cannot be before the start date' });
+    } else if ((to - from) / 86400000 > 30) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'The interval can have at most 31 days' });
+    }
+  });
+
+export type AvailabilityQueryInput = z.infer<typeof availabilityQuerySchema>;
 export const doctorSpecialtyInputSchema = z.object({
   specialtyId: z.string().trim().min(1, 'Specialty id is required'),
 });

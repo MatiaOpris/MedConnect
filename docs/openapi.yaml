@@ -205,8 +205,7 @@ paths:
     get:
       tags: [Doctors]
       summary: Free and busy slots of a doctor
-      x-status: planned
-      description: Uses the weekly schedule and the existing appointments (task #21).
+      description: Built from the weekly schedule (breaks are skipped) and the existing appointments. Past slots are not returned. Range is at most 31 days.
       security: []
       parameters:
         - { $ref: '#/components/parameters/Id' }
@@ -221,6 +220,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  doctorId: { type: string, format: uuid }
+                  type: { $ref: '#/components/schemas/ConsultationType' }
+                  durationMinutes: { type: integer, example: 20 }
                   slots:
                     type: array
                     items: { $ref: '#/components/schemas/Slot' }
