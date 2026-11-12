@@ -4,7 +4,6 @@ import { Calendar as CalendarIcon, Clock, CheckCircle2, AlertCircle, Video, Buil
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ErrorMessage } from '@/components/ui/error-message';
 import type { DoctorProfileDetails } from '../../doctors/doctorProfileApi';
 import {
   createAppointment,
@@ -54,7 +53,7 @@ export function AppointmentCalendar({
   const [selectedSpecialtyId, setSelectedSpecialtyId] = useState<string>(
     initialSpecialtyId || doctor.specialties[0]?.specialty?.id || '',
   );
-  const [selectedDateIndex, setSelectedDateIndex] = useState<number>(0);
+  const [selectedDateIndex, setSelectedDateIndex] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [bookedAppointment, setBookedAppointment] = useState<AppointmentItem | null>(null);
@@ -96,7 +95,13 @@ export function AppointmentCalendar({
     return days;
   }, [doctor.weeklySchedules]);
 
-  const activeDay = availableDays[selectedDateIndex] || availableDays[0];
+  const defaultDateIndex = useMemo(() => {
+    const idx = availableDays.findIndex((d) => d.isWorkingDay);
+    return idx !== -1 ? idx : 0;
+  }, [availableDays]);
+
+  const activeDayIndex = selectedDateIndex !== null ? selectedDateIndex : defaultDateIndex;
+  const activeDay = availableDays[activeDayIndex] || availableDays[0];
 
   // Selected consultation type details
   const typeConfig = doctor.consultationTypes.find((t) => t.type === selectedType);
@@ -288,7 +293,7 @@ export function AppointmentCalendar({
 
         <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
           {availableDays.map((day, idx) => {
-            const isSelected = selectedDateIndex === idx;
+            const isSelected = activeDayIndex === idx;
             return (
               <button
                 key={day.isoDateStr}

@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import {
   Calendar,
   Clock,
-  MapPin,
   Video,
   Building2,
   CalendarDays,

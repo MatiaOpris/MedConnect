@@ -97,69 +97,6 @@ export class AppointmentsService {
     return confirmed;
   }
 
-  async cancelAppointment(appointmentId: string, patientUserId: string, reason?: string) {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-    });
-
-    if (!appointment) {
-      throw new NotFoundException('Programarea nu a fost găsită.');
-    }
-
-    if (appointment.patientId !== patientUserId) {
-      throw new ForbiddenException('Nu aveți permisiunea de a anula această programare.');
-    }
-
-    return this.prisma.appointment.update({
-      where: { id: appointmentId },
-      data: {
-        status: AppointmentStatus.CANCELLED,
-        cancellationReason: reason || 'Anulat de pacient',
-      },
-    });
-  }
-
-  async rescheduleAppointment(appointmentId: string, patientUserId: string, newStartTime: string) {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-    });
-
-    if (!appointment) {
-      throw new NotFoundException('Programarea nu a fost găsită.');
-    }
-
-    if (appointment.patientId !== patientUserId) {
-      throw new ForbiddenException('Nu aveți permisiunea de a reprograma această programare.');
-    }
-
-    const startTime = new Date(newStartTime);
-    const durationMinutes = (new Date(appointment.endTime).getTime() - new Date(appointment.startTime).getTime()) / (60 * 1000);
-    const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
-
-    const overlapping = await this.prisma.appointment.findFirst({
-      where: {
-        doctorId: appointment.doctorId,
-        id: { not: appointment.id },
-        status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.REJECTED] },
-        startTime: { lt: endTime },
-        endTime: { gt: startTime },
-      },
-    });
-
-    if (overlapping) {
-      throw new ConflictException('Intervalul orar selectat este deja ocupat.');
-    }
-
-    return this.prisma.appointment.update({
-      where: { id: appointmentId },
-      data: {
-        startTime,
-        endTime,
-        status: AppointmentStatus.PENDING,
-      },
-    });
-  }
-
   async rejectAppointment(appointmentId: string, doctorUserId: string, reason?: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
     this.assertPending(appointment.status, 'rejected');
