@@ -12,10 +12,20 @@ import { WeeklyScheduleController } from './weekly-schedule.controller';
 import { WeeklyScheduleService } from './weekly-schedule.service';
 
 @Module({
-  controllers: [DoctorsController, DoctorSpecialtiesController, ConsultationTypesController, WeeklyScheduleController],
-  providers: [DoctorsService, DoctorSpecialtiesService, ConsultationTypesService, WeeklyScheduleService],
-  controllers: [DoctorProfileController, DoctorsController, ConsultationTypesController, WeeklyScheduleController],
-  providers: [DoctorsService, DoctorProfileService, ConsultationTypesService, WeeklyScheduleService],
+  controllers: [
+    DoctorProfileController,
+    DoctorsController,
+    DoctorSpecialtiesController,
+    ConsultationTypesController,
+    WeeklyScheduleController,
+  ],
+  providers: [
+    DoctorsService,
+    DoctorProfileService,
+    DoctorSpecialtiesService,
+    ConsultationTypesService,
+    WeeklyScheduleService,
+  ],
   exports: [DoctorsService],
 })
 export class DoctorsModule {}
