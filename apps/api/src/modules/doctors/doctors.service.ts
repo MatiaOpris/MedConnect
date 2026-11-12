@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { DoctorApprovalStatus, Prisma } from '@prisma/client';
-import { DoctorSearchInput, UpdateWeeklyScheduleInput } from '@medconnect/shared';
+import { DoctorSearchInput } from '@medconnect/shared';
 
 /** Prisma nu escapează wildcard-urile LIKE din `contains`: "%" ar potrivi orice, "_" orice caracter. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
@@ -107,31 +107,5 @@ export class DoctorsService {
     }
 
     return doctor;
-  }
-
-  async updateSchedule(userId: string, data: UpdateWeeklyScheduleInput) {
-    const doctor = await this.prisma.doctorProfile.findUnique({
-      where: { userId },
-    });
-    if (!doctor) {
-      throw new NotFoundException('Profilul medicului nu a fost găsit.');
-    }
-
-    // Replace schedule slots in a transaction
-    return this.prisma.$transaction(async (tx) => {
-      await tx.weeklySchedule.deleteMany({
-        where: { doctorId: doctor.id },
-      });
-
-      return tx.weeklySchedule.createMany({
-        data: data.slots.map((slot) => ({
-          doctorId: doctor.id,
-          dayOfWeek: slot.dayOfWeek,
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-          isBreak: slot.isBreak ?? false,
-        })),
-      });
-    });
   }
 }
