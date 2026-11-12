@@ -45,10 +45,13 @@ export function Header() {
             Programările Mele
           </Link>
           {isAuthenticated && (
-            <Link to="/dashboard" className="transition-colors hover:text-foreground flex items-center gap-1.5 font-semibold text-primary">
-              <Activity className="h-4 w-4" />
-              Dashboard
-            </Link>
+            <>
+              <Link to="/dashboard" className="transition-colors hover:text-foreground flex items-center gap-1.5 font-semibold text-primary">
+                <Activity className="h-4 w-4" />
+                Dashboard
+              </Link>
+              <Link to="/profile" className="transition-colors hover:text-foreground">My profile</Link>
+            </>
           )}
           <Link to="/ai-triage" className="transition-colors hover:text-foreground flex items-center gap-1.5 text-primary font-semibold">
             <span>✨ Triaj AI</span>

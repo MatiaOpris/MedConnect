@@ -11,6 +11,7 @@ import { Input } from '../../../components/ui/Input'
 import { Label } from '../../../components/ui/Label'
 import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/Alert'
+import { CheckboxField } from '@/components/ui/checkbox-field'
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate()
@@ -28,6 +29,9 @@ export const RegisterPage: React.FC = () => {
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
+      firstName: '',
+      lastName: '',
+      gdprConsent: false,
       email: '',
       password: '',
       confirmPassword: '',
@@ -91,6 +95,16 @@ export const RegisterPage: React.FC = () => {
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="firstName" required>First name</Label>
+            <Input id="firstName" autoComplete="given-name" error={errors.firstName?.message} {...register('firstName')} />
+          </div>
+          <div>
+            <Label htmlFor="lastName" required>Last name</Label>
+            <Input id="lastName" autoComplete="family-name" error={errors.lastName?.message} {...register('lastName')} />
+          </div>
+        </div>
         <div>
           <Label htmlFor="email" required>
             Email address
@@ -170,6 +184,15 @@ export const RegisterPage: React.FC = () => {
             {...register('confirmPassword')}
           />
         </div>
+
+        <CheckboxField
+          id="gdpr-consent"
+          label="I consent to the processing of my personal data for creating and managing my MedConnect account."
+          description={<>Read the <Link to="/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline underline-offset-2">privacy notice</Link> before continuing.</>}
+          required
+          error={errors.gdprConsent?.message}
+          {...register('gdprConsent')}
+        />
 
         <Button
           type="submit"

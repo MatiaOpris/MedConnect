@@ -1,5 +1,6 @@
-import { Controller, Get, Put, Body, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Put, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { updateProfileSchema } from '@medconnect/shared';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -20,9 +21,13 @@ export class UsersController {
   @ApiOperation({ summary: 'Editare date de contact (fără poză)' })
   async updateProfile(
     @CurrentUser('id') userId: string,
-    @Body() body: { firstName?: string; lastName?: string; phoneNumber?: string },
+    @Body() body: unknown,
   ) {
-    return this.usersService.updateContactInfo(userId, body);
+    const result = updateProfileSchema.safeParse(body);
+    if (!result.success) {
+      throw new BadRequestException(result.error.issues[0].message);
+    }
+    return this.usersService.updateContactInfo(userId, result.data);
   }
 
   @Put('medical-record')

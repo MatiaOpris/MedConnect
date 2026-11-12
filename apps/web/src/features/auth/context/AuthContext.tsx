@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import type { User, UserRole, AuthResponse } from '../types/auth'
+import { authApi } from '../api/authApi'
 
 interface AuthContextType {
   user: User | null
@@ -24,7 +25,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (stored) {
         const parsed = JSON.parse(stored) as AuthResponse
         setUser(parsed.user)
-        setToken(parsed.token)
+        setToken(parsed.token ?? null)
       }
     } catch (e) {
       console.error('Failed to restore auth session:', e)
@@ -33,11 +34,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = (authData: AuthResponse) => {
     setUser(authData.user)
-    setToken(authData.token)
+    setToken(authData.token ?? null)
     localStorage.setItem(STORAGE_KEY, JSON.stringify(authData))
   }
 
   const logout = () => {
+    void authApi.logout().catch(() => {
+      // Clear the local session even when the API cannot be reached.
+    })
     setUser(null)
     setToken(null)
     localStorage.removeItem(STORAGE_KEY)
