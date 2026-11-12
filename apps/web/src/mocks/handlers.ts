@@ -1,5 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { DayOfWeek, registerPatientSchema, updateProfileSchema, updateWeeklyScheduleSchema, type WeeklyScheduleSlot } from '@medconnect/shared'
+import { AppointmentStatus, ConsultationType, registerPatientSchema, updateProfileSchema } from '@medconnect/shared'
+import type { PatientAppointment } from '../features/appointments/patientAppointments'
 
 interface MockUserRecord {
   id: string
@@ -127,6 +129,32 @@ export const handlers = [
       days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek) || a.startTime.localeCompare(b.startTime))
     saveMockUser({ ...user, weeklySchedule })
     return HttpResponse.json(weeklySchedule)
+  http.get('/api/appointments/my-patient', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'patient') return HttpResponse.json({ message: 'Acces restricționat pacienților.' }, { status: 403 })
+    if (user.id !== 'user-patient-1') return HttpResponse.json([])
+
+    const now = Date.now()
+    const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
+    const doctor = { user: { firstName: 'Mara', lastName: 'Ionescu' } }
+    const specialty = { name: 'Dermatologie' }
+    const appointments: PatientAppointment[] = [
+      {
+        id: 'demo-pending', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.PENDING,
+        startTime: at(1440), endTime: at(1460), videoRoomUrl: null, consultationNote: null,
+      },
+      {
+        id: 'demo-confirmed', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
+        startTime: at(-5), endTime: at(15), videoRoomUrl: 'https://medconnect.daily.co/demo-consultatie', consultationNote: null,
+      },
+      {
+        id: 'demo-completed', doctor, specialty, type: ConsultationType.IN_PERSON, status: AppointmentStatus.COMPLETED,
+        startTime: at(-2880), endTime: at(-2850), videoRoomUrl: null,
+        consultationNote: { recommendations: 'Revino la control la data stabilită împreună cu medicul.' },
+      },
+    ]
+    return HttpResponse.json(appointments)
   }),
 
   // Mock Specialties (Team Matia)

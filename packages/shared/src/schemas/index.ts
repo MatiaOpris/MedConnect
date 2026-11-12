@@ -198,3 +198,46 @@ export const createVideoTokenResponseSchema = z.object({
 export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSchema>;
 export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
 export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must look like YYYY-MM-DD');
+
+export const availabilityQuerySchema = z
+  .object({
+    from: isoDate,
+    to: isoDate,
+    type: z.nativeEnum(ConsultationType, {
+      errorMap: () => ({ message: 'Type must be IN_PERSON or ONLINE' }),
+    }),
+  })
+  .superRefine((value, ctx) => {
+    const from = Date.parse(`${value.from}T00:00:00Z`);
+    const to = Date.parse(`${value.to}T00:00:00Z`);
+    if (Number.isNaN(from) || Number.isNaN(to)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid date' });
+    } else if (to < from) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'The end date cannot be before the start date' });
+    } else if ((to - from) / 86400000 > 30) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'The interval can have at most 31 days' });
+    }
+  });
+
+export type AvailabilityQueryInput = z.infer<typeof availabilityQuerySchema>;
+export const doctorSpecialtyInputSchema = z.object({
+  specialtyId: z.string().trim().min(1, 'Specialty id is required'),
+});
+
+export type DoctorSpecialtyInput = z.infer<typeof doctorSpecialtyInputSchema>;
+export const updateDoctorProfileSchema = z
+  .object({
+    clinicName: z.string().trim().min(2, 'Clinic name must have at least 2 characters').max(120, 'Clinic name is too long'),
+    city: z.string().trim().min(2, 'City must have at least 2 characters').max(80, 'City name is too long'),
+    experienceYears: z.number().int('Experience must be a whole number').min(0, 'Experience cannot be negative').max(60, 'Experience is too high'),
+    bio: z.string().trim().max(2000, 'Description can have at most 2000 characters').nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to update',
+  });
+
+export type UpdateDoctorProfileInput = z.infer<typeof updateDoctorProfileSchema>;
