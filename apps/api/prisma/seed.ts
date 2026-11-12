@@ -1,5 +1,6 @@
 import { PrismaClient, Role, DoctorApprovalStatus, ConsultationType, DayOfWeek } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { seedHistoricAppointments } from './seed-history';
 
 const prisma = new PrismaClient();
 
@@ -33,7 +34,7 @@ async function main() {
   const passwordHash = await argon2.hash('Parola123!');
 
   // Admin user
-  const admin = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { email: 'admin@medconnect.local' },
     update: {},
     create: {
@@ -47,7 +48,7 @@ async function main() {
   });
 
   // Patient user
-  const patient = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { email: 'pacient@medconnect.local' },
     update: {},
     create: {
@@ -83,7 +84,7 @@ async function main() {
     },
   });
 
-  const doctor1Profile = await prisma.doctorProfile.upsert({
+  await prisma.doctorProfile.upsert({
     where: { userId: doctor1User.id },
     update: {},
     create: {
@@ -189,6 +190,10 @@ async function main() {
       },
     },
   });
+
+  // 3. Istoric demonstrativ: programări trecute cu notițe și recomandări (#125, #126)
+  const historicCount = await seedHistoricAppointments(prisma);
+  console.log(`Seeded ${historicCount} historic appointments with consultation notes.`);
 
   console.log('Seeding completed successfully!');
   console.log('Demo Credentials:');

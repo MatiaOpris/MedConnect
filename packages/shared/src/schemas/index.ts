@@ -1,15 +1,21 @@
 import { z } from 'zod';
 import { UserRole, ConsultationType, DayOfWeek } from '../enums/index';
 
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Adresă de email invalidă');
+
 export const loginSchema = z.object({
-  email: z.string().email('Adresă de email invalidă'),
-  password: z.string().min(8, 'Parola trebuie să aibă minim 8 caractere'),
+  email: emailSchema,
+  password: z.string().min(1, 'Parola este obligatorie'),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const registerPatientSchema = z.object({
-  email: z.string().email('Adresă de email invalidă'),
+  email: emailSchema,
   password: z
     .string()
     .min(8, 'Parola trebuie să aibă minim 8 caractere')
@@ -69,16 +75,57 @@ export const consultationNoteSchema = z.object({
 
 export type ConsultationNoteInput = z.infer<typeof consultationNoteSchema>;
 
+const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const timeField = z
+  .string()
+  .regex(TIME_REGEX, 'Format oră invalid (HH:mm)')
+  .refine((t) => !TIME_REGEX.test(t) || Number(t.slice(3)) % 5 === 0, 'Minutele trebuie să fie multiplu de 5');
+
+/** Interval de lucru în ora locală (Europe/Bucharest), `HH:mm`. Pauzele (isBreak) sunt în afara scopului. */
 export const weeklyScheduleItemSchema = z.object({
-  dayOfWeek: z.nativeEnum(DayOfWeek),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format oră invalid (HH:mm)'),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format oră invalid (HH:mm)'),
-  isBreak: z.boolean().optional().default(false),
+  dayOfWeek: z.nativeEnum(DayOfWeek, { errorMap: () => ({ message: 'Zi a săptămânii invalidă' }) }),
+  startTime: timeField,
+  endTime: timeField,
+  isBreak: z
+    .literal(false, { errorMap: () => ({ message: 'Pauzele nu sunt suportate în programul săptămânal' }) })
+    .optional(),
 });
 
-export const updateWeeklyScheduleSchema = z.object({
-  slots: z.array(weeklyScheduleItemSchema),
-});
+export const updateWeeklyScheduleSchema = z
+  .object({
+    slots: z.array(weeklyScheduleItemSchema),
+  })
+  .superRefine(({ slots }, ctx) => {
+    const byDay = new Map<string, Array<{ start: number; end: number; index: number }>>();
+    slots.forEach((slot, index) => {
+      if (!TIME_REGEX.test(slot.startTime) || !TIME_REGEX.test(slot.endTime)) return;
+      const start = toMinutes(slot.startTime);
+      const end = toMinutes(slot.endTime);
+      if (end <= start) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['slots', index, 'endTime'],
+          message: 'Ora de final trebuie să fie după ora de început',
+        });
+        return;
+      }
+      byDay.set(slot.dayOfWeek, [...(byDay.get(slot.dayOfWeek) ?? []), { start, end, index }]);
+    });
+    for (const intervals of byDay.values()) {
+      const sorted = [...intervals].sort((a, b) => a.start - b.start);
+      for (let i = 1; i < sorted.length; i++) {
+        // Intervalele adiacente (final == început următor) sunt permise.
+        if (sorted[i].start < sorted[i - 1].end) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['slots', sorted[i].index],
+            message: 'Intervalele din aceeași zi nu se pot suprapune',
+          });
+        }
+      }
+    }
+  });
 
 export type UpdateWeeklyScheduleInput = z.infer<typeof updateWeeklyScheduleSchema>;
 
@@ -100,6 +147,38 @@ export const aiTriageSchema = z.object({
 
 export type AiTriageInput = z.infer<typeof aiTriageSchema>;
 
+const consultationDurationSchema = z
+  .number({ invalid_type_error: 'Durata trebuie să fie un număr de minute' })
+  .int('Durata trebuie să fie un număr întreg de minute')
+  .min(5, 'Durata minimă a unei consultații este 5 minute')
+  .max(240, 'Durata maximă a unei consultații este 240 de minute');
+
+const consultationPriceSchema = z
+  .number({ invalid_type_error: 'Prețul trebuie să fie un număr' })
+  .min(0, 'Prețul nu poate fi negativ')
+  .max(100000, 'Prețul este prea mare');
+
+export const consultationTypeInputSchema = z.object({
+  type: z.nativeEnum(ConsultationType, {
+    errorMap: () => ({ message: 'Tipul consultației trebuie să fie IN_PERSON sau ONLINE' }),
+  }),
+  durationMinutes: consultationDurationSchema,
+  price: consultationPriceSchema,
+});
+
+export type ConsultationTypeInput = z.infer<typeof consultationTypeInputSchema>;
+
+export const updateConsultationTypeSchema = z
+  .object({
+    durationMinutes: consultationDurationSchema,
+    price: consultationPriceSchema,
+  })
+  .partial()
+  .refine((value) => value.durationMinutes !== undefined || value.price !== undefined, {
+    message: 'Trimiteți cel puțin durata sau prețul',
+  });
+
+export type UpdateConsultationTypeInput = z.infer<typeof updateConsultationTypeSchema>;
 export const createVideoRoomResponseSchema = z.object({
   roomName: z.string().min(1),
   roomUrl: z.string().url(),

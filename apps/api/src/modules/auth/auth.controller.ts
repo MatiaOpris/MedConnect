@@ -8,9 +8,11 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
+import { AUTH_COOKIE_NAME, authCookieBaseOptions, authCookieOptions } from './auth.cookie';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
@@ -28,12 +30,7 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   private setAuthCookie(res: Response, token: string) {
-    res.cookie('medconnect_auth_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    });
+    res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
   }
 
   @Post('register/patient')
@@ -64,6 +61,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Autentificare utilizator' })
   async login(
@@ -80,7 +78,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Deconectare utilizator' })
   async logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie('medconnect_auth_token');
+    res.clearCookie(AUTH_COOKIE_NAME, authCookieBaseOptions());
     return { message: 'Deconectare efectuată cu succes' };
   }
 

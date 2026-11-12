@@ -1,0 +1,61 @@
+# Render Blueprint: mediul de test MedConnect (#67)
+#
+# Un singur serviciu web: API-ul NestJS servește și frontend-ul construit (SERVE_WEB=true),
+# deci există un singur URL public cu HTTPS, fără CORS între web și API, iar cookie-urile
+# httpOnly rămân pe același origin. Baza de date este PostgreSQL gestionat de Render.
+#
+# Pași de creare: vezi docs/deploy-render.md
+#
+# Planurile "free" sunt potrivite pentru test: serviciul adoarme după 15 minute fără trafic
+# (prima cerere durează ~1 minut), iar baza de date gratuită expiră după 30 de zile.
+databases:
+  - name: medconnect-db
+    plan: free
+    region: frankfurt
+    databaseName: medconnect_db
+    user: medconnect
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: medconnect
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    # Deploy automat la fiecare merge în main, dar numai după ce verificările CI din GitHub trec
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/health
+    # --include=dev: NODE_ENV=production ar sări peste devDependencies (nest, tsc, vite, prisma), necesare la build
+    buildCommand: >-
+      npm ci --include=dev
+      && npm run build:shared
+      && npm run db:generate --workspace=@medconnect/api
+      && npm run build:web
+      && npm run build:api
+    # Migrațiile se aplică la fiecare pornire (idempotent); datele demo doar dacă SEED_DEMO_DATA=true
+    startCommand: >-
+      sh -c 'npm run db:deploy --workspace=@medconnect/api
+      && if [ "$SEED_DEMO_DATA" = "true" ]; then npm run db:seed --workspace=@medconnect/api; fi
+      && npm run start:prod --workspace=@medconnect/api'
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_WEB
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: medconnect-db
+          property: connectionString
+      # Generat de Render la prima creare; fără el API-ul refuză să pornească în producție
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      # "true" creează conturile demo din seed (parola publică, vezi README). Lasă "false" pe un URL public.
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: VIDEO_PROVIDER
+        value: jitsi

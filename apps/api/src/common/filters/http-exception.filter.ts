@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { ZodError } from 'zod';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -23,6 +24,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       status = exception.getStatus();
       const res = exception.getResponse();
       message = typeof res === 'object' && res !== null && 'message' in res ? (res as any).message : res;
+    } else if (exception instanceof ZodError) {
+      // Date de intrare invalide (schemele Zod partajate): eroare a clientului, nu a serverului
+      status = HttpStatus.BAD_REQUEST;
+      message = exception.issues.map((issue) => issue.message);
     } else if (typeof exception === 'object' && exception !== null) {
       const err = exception as any;
       // Handle PostgreSQL GiST exclusion constraint error (code 23P01)

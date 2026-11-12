@@ -199,3 +199,6 @@ The backend is still the source of truth (`/api/docs-json`), so keep the contrac
 
 ### 4. Mod Întunecat (Dark Mode)
 Design system-ul folosește variabile CSS HSL în `apps/web/src/styles/globals.css`. Trecerea între modul luminos și întunecat se face instantaneu prin comutarea clasei `.dark` pe elementul `<html>`.
+
+### 4. Mediu de test (Render)
+Aplicația se publică automat, cu HTTPS, la fiecare merge în `main` (după ce CI-ul trece). Configurația este în `render.yaml`; pașii de pornire și limitările sunt în [docs/deploy-render.md](docs/deploy-render.md).
