@@ -222,3 +222,22 @@ export const availabilityQuerySchema = z
   });
 
 export type AvailabilityQueryInput = z.infer<typeof availabilityQuerySchema>;
+export const doctorSpecialtyInputSchema = z.object({
+  specialtyId: z.string().trim().min(1, 'Specialty id is required'),
+});
+
+export type DoctorSpecialtyInput = z.infer<typeof doctorSpecialtyInputSchema>;
+export const updateDoctorProfileSchema = z
+  .object({
+    clinicName: z.string().trim().min(2, 'Clinic name must have at least 2 characters').max(120, 'Clinic name is too long'),
+    city: z.string().trim().min(2, 'City must have at least 2 characters').max(80, 'City name is too long'),
+    experienceYears: z.number().int('Experience must be a whole number').min(0, 'Experience cannot be negative').max(60, 'Experience is too high'),
+    bio: z.string().trim().max(2000, 'Description can have at most 2000 characters').nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to update',
+  });
+
+export type UpdateDoctorProfileInput = z.infer<typeof updateDoctorProfileSchema>;
