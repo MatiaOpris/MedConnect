@@ -1,6 +1,13 @@
 import { http, HttpResponse, delay } from 'msw'
-import { DayOfWeek, registerPatientSchema, updateProfileSchema, updateWeeklyScheduleSchema, type WeeklyScheduleSlot } from '@medconnect/shared'
-import { AppointmentStatus, ConsultationType, registerPatientSchema, updateProfileSchema } from '@medconnect/shared'
+import {
+  AppointmentStatus,
+  ConsultationType,
+  DayOfWeek,
+  registerPatientSchema,
+  updateProfileSchema,
+  updateWeeklyScheduleSchema,
+  type WeeklyScheduleSlot,
+} from '@medconnect/shared'
 import type { PatientAppointment } from '../features/appointments/patientAppointments'
 
 interface MockUserRecord {
@@ -129,6 +136,8 @@ export const handlers = [
       days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek) || a.startTime.localeCompare(b.startTime))
     saveMockUser({ ...user, weeklySchedule })
     return HttpResponse.json(weeklySchedule)
+  }),
+
   http.get('/api/appointments/my-patient', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
