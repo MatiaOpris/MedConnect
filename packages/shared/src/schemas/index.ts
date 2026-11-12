@@ -199,6 +199,18 @@ export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSche
 export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
 export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;
 
+export const cancelAppointmentSchema = z.object({
+  reason: z.string().trim().max(500, 'The reason can have at most 500 characters').optional(),
+});
+
+export type CancelAppointmentInput = z.infer<typeof cancelAppointmentSchema>;
+
+export const rescheduleAppointmentSchema = z.object({
+  startTime: z.string().datetime('The new start time must be a valid ISO timestamp'),
+});
+
+export type RescheduleAppointmentInput = z.infer<typeof rescheduleAppointmentSchema>;
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must look like YYYY-MM-DD');
 
 export const availabilityQuerySchema = z
@@ -222,6 +234,7 @@ export const availabilityQuerySchema = z
   });
 
 export type AvailabilityQueryInput = z.infer<typeof availabilityQuerySchema>;
+
 export const doctorSpecialtyInputSchema = z.object({
   specialtyId: z.string().trim().min(1, 'Specialty id is required'),
 });
