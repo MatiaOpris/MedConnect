@@ -161,3 +161,8 @@ apps/api/prisma/*.db-journal
 
 # Keep env examples
 !.env.example
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
