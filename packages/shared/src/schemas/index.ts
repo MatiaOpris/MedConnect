@@ -199,6 +199,11 @@ export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSche
 export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
 export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;
 
+export const doctorSpecialtyInputSchema = z.object({
+  specialtyId: z.string().trim().min(1, 'Specialty id is required'),
+});
+
+export type DoctorSpecialtyInput = z.infer<typeof doctorSpecialtyInputSchema>;
 export const updateDoctorProfileSchema = z
   .object({
     clinicName: z.string().trim().min(2, 'Clinic name must have at least 2 characters').max(120, 'Clinic name is too long'),
