@@ -200,5 +200,25 @@ The backend is still the source of truth (`/api/docs-json`), so keep the contrac
 ### 4. Mod Întunecat (Dark Mode)
 Design system-ul folosește variabile CSS HSL în `apps/web/src/styles/globals.css`. Trecerea între modul luminos și întunecat se face instantaneu prin comutarea clasei `.dark` pe elementul `<html>`.
 
-### 4. Mediu de test (Render)
+### 5. Mediu de test (Render)
 Aplicația se publică automat, cu HTTPS, la fiecare merge în `main` (după ce CI-ul trece). Configurația este în `render.yaml`; pașii de pornire și limitările sunt în [docs/deploy-render.md](docs/deploy-render.md).
+
+---
+
+## 📚 Documentație de Proiect și Planificare Sprinturi
+
+Documentele de guvernanță, strategie tehnică și planificare pentru primul demo (S1–S3) sunt organizate în directorul `docs/`:
+
+* **Scrum & Planificare:**
+  * [docs/workshop-backlog.md](docs/workshop-backlog.md) – Workshop de backlog, aliniere echipă și calea critică (#89)
+  * [docs/scrum-workflow-calendar.md](docs/scrum-workflow-calendar.md) – Tablă GitHub Projects, ritualuri agile și calendarul celor 5 zile (#90)
+  * [docs/sprint-3-refinement.md](docs/sprint-3-refinement.md) – Refinement Sprint 3, împărțire taskuri și ordinea de tăiere (#117)
+  * [docs/demo-scenario-script.md](docs/demo-scenario-script.md) – Scenariu Demo #1: script narativ și shot list max. 5 minute (#124)
+  * [docs/demo-preparation-plan.md](docs/demo-preparation-plan.md) – Plan de pregătire Demo #1: deploy stabil, 2 repetiții, plan B și livrare video (.mp4) (#127)
+* **Inginerie & Calitate:**
+  * [docs/definition-of-done.md](docs/definition-of-done.md) – Definition of Done agreat cu echipa (#87)
+  * [docs/security-checklist.md](docs/security-checklist.md) – Checklist de securitate (#88)
+  * [docs/testing.md](docs/testing.md) – Strategie de testare și ghid Playwright (#85, #86)
+  * [docs/openapi.yaml](docs/openapi.yaml) – Contract OpenAPI 3.0 și mock API demo flow (#121)
+  * [documentation/README.md](documentation/README.md) – Spike și decizie furnizor video: Daily vs Jitsi vs Twilio (#82, #83)
+
