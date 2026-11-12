@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { ApiError } from '@/services/api';
 import { useAuth } from '../auth/context/AuthContext';
-import { appointmentCallPath, getPatientAppointments, splitAppointments, type PatientAppointment } from './patientAppointments';
+import { appointmentCallPath, getPatientAppointments, openCallWindow, splitAppointments, type PatientAppointment } from './patientAppointments';
 
 const statusInfo = {
   PENDING: { label: 'În așteptare', style: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
@@ -46,7 +46,12 @@ function AppointmentCard({ appointment, now }: { appointment: PatientAppointment
         </p>
         {callPath && (
           <Button asChild>
-            <Link to={callPath} target="_blank" rel="noopener noreferrer">
+            <Link
+              to={callPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => openCallWindow(callPath, e)}
+            >
               Intră în videoconsultație
             </Link>
           </Button>

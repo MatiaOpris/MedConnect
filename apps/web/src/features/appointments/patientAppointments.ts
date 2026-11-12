@@ -45,3 +45,20 @@ export function appointmentCallPath(appointment: PatientAppointment, now: number
   }
   return null;
 }
+
+export function openCallWindow(url: string, event?: { preventDefault: () => void }) {
+  if (typeof window === 'undefined') return;
+  const width = Math.min(1280, window.screen.availWidth || 1280);
+  const height = Math.min(720, window.screen.availHeight || 720);
+  const left = Math.max(0, ((window.screen.availWidth || 1920) - width) / 2);
+  const top = Math.max(0, ((window.screen.availHeight || 1080) - height) / 2);
+  const win = window.open(
+    url,
+    '_blank',
+    `width=${width},height=${height},top=${top},left=${left},scrollbars=yes,resizable=yes`,
+  );
+  if (win) {
+    event?.preventDefault();
+    win.focus();
+  }
+}

@@ -24,6 +24,7 @@ import {
   type AppointmentItem,
 } from './appointmentApi';
 import { AppointmentCalendar } from './components/AppointmentCalendar';
+import { openCallWindow } from './patientAppointments';
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
@@ -306,18 +307,23 @@ export function AppointmentsPage() {
                   {activeTab === 'upcoming' && (
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t">
                       <div>
-                        {isOnline && isConfirmed && app.videoRoomUrl && (
-                          <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
-                            <Link
-                              to={`/call/${app.videoRoomUrl.split('/').filter(Boolean).pop()}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              <Video className="h-4 w-4" />
-                              Intră în apel video
-                            </Link>
-                          </Button>
-                        )}
+                        {isOnline && isConfirmed && app.videoRoomUrl && (() => {
+                          const roomName = app.videoRoomUrl.split('/').filter(Boolean).pop();
+                          const callPath = `/call/${roomName}`;
+                          return (
+                            <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+                              <Link
+                                to={callPath}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => openCallWindow(callPath, e)}
+                              >
+                                <Video className="h-4 w-4" />
+                                Intră în apel video
+                              </Link>
+                            </Button>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex items-center gap-2">

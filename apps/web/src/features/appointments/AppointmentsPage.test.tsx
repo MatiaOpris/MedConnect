@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { server } from '@/mocks/server';
 import { resetMockAppointments } from '@/mocks/handlers';
 import { AppointmentsPage } from './AppointmentsPage';
@@ -45,6 +45,15 @@ describe('AppointmentsPage', () => {
     expect(callLink).toBeInTheDocument();
     expect(callLink).toHaveAttribute('target', '_blank');
     expect(callLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue({ focus: vi.fn() } as unknown as Window);
+    await userEvent.setup().click(callLink);
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/call/'),
+      '_blank',
+      expect.stringContaining('width=1280,height=720'),
+    );
+    openSpy.mockRestore();
   });
 
   it('allows canceling an appointment with confirmation modal and reason', async () => {
