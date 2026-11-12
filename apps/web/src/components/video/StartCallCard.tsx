@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Video } from 'lucide-react';
-import { createVideoRoom, getVideoToken } from '../../services/video';
+import { createVideoRoom, getVideoToken, openCallWindow } from '../../services/video';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
@@ -20,7 +20,11 @@ export function StartCallCard() {
     },
     onSuccess: (credentials) => {
       localStorage.setItem('medconnect-video-name', userName.trim());
-      navigate(`/call/${encodeURIComponent(credentials.roomName)}`, { state: { credentials } });
+      const path = `/call/${encodeURIComponent(credentials.roomName)}`;
+      const opened = openCallWindow(path);
+      if (!opened) {
+        navigate(path, { state: { credentials } });
+      }
     },
     onError: (cause: Error) => setError(cause.message || 'Camera nu a putut fi creată.'),
   });
@@ -29,7 +33,11 @@ export function StartCallCard() {
     event.preventDefault();
     if (!userName.trim() || !roomCode.trim()) return;
     localStorage.setItem('medconnect-video-name', userName.trim());
-    navigate(`/call/${encodeURIComponent(roomCode.trim())}`);
+    const path = `/call/${encodeURIComponent(roomCode.trim())}`;
+    const opened = openCallWindow(path);
+    if (!opened) {
+      navigate(path);
+    }
   };
 
   return (

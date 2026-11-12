@@ -115,10 +115,13 @@ export function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* Apel video - fereastră dedicată de sine stătătoare, fără navbarul și footerul aplicației */}
+          <Route path="/call/:roomName" element={<VideoCallPage />} />
+          <Route path="/appointments/:id/video" element={<AppointmentVideoPage />} />
+
           <Route element={<AppLayout />}>
             {/* Home & General */}
             <Route path="/" element={<HomePage />} />
-            <Route path="/call/:roomName" element={<VideoCallPage />} />
             <Route path="/ui" element={<UiShowcase />} />
 
             {/* Authentication Routes (Sprint 1 - Issue #4) */}
@@ -134,7 +137,6 @@ export function App() {
 
             {/* Patient routes */}
             <Route path="/appointments" element={<AppointmentsPage />} />
-            <Route path="/appointments/:id/video" element={<AppointmentVideoPage />} />
             <Route
               path="/records"
               element={

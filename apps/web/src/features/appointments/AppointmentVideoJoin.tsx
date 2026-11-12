@@ -1,11 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import { VideoCall } from '@/components/video/VideoCall';
 import { Button } from '@/components/ui/button';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { getAppointmentVideoToken, videoAvailability, type AppointmentVideoDetails } from './appointmentVideo';
-import { openCallWindow } from './patientAppointments';
+import { openCallWindow } from '@/services/video';
 
 const unavailableMessages = {
   pending: 'Poți intra în videoconsultație la ora programării, după confirmare.',
@@ -54,9 +53,9 @@ export function AppointmentVideoJoin({ appointment, now, token, desktopPopup = f
     const path = `/appointments/${encodeURIComponent(appointment.id)}/video`;
     return (
       <Button asChild className="min-h-11 w-full whitespace-normal sm:w-auto">
-        <Link to={path} target="_blank" rel="noopener noreferrer" onClick={(event) => openCallWindow(path, event)}>
+        <a href={path} target="_blank" rel="noopener noreferrer" onClick={(event) => openCallWindow(path, event)}>
           Intră în videoconsultație
-        </Link>
+        </a>
       </Button>
     );
   }

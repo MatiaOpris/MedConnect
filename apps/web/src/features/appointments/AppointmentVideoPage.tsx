@@ -23,7 +23,7 @@ export function AppointmentVideoPage() {
   const availability = appointment ? videoAvailability(appointment, now) : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 py-8">
+    <main className="mx-auto max-w-5xl space-y-4 px-4 py-8 sm:px-6">
       <h1 className="text-3xl font-bold">Videoconsultație</h1>
       {!user ? <Button asChild><Link to="/login">Autentificare</Link></Button>
         : !patient ? <ErrorMessage>Această pagină este disponibilă pentru conturile de pacient.</ErrorMessage>
@@ -33,6 +33,6 @@ export function AppointmentVideoPage() {
           ? <ErrorMessage>Videoconsultația nu este disponibilă pentru această programare.</ErrorMessage>
           : <AppointmentVideoJoin appointment={appointment} token={token} now={now} />}
       <Button asChild variant="outline"><Link to="/appointments">Înapoi la programări</Link></Button>
-    </div>
+    </main>
   );
 }
