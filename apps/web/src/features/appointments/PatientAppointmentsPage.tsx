@@ -44,7 +44,13 @@ function AppointmentCard({ appointment, now }: { appointment: PatientAppointment
           {specialty.name} · {online ? 'Online' : 'La cabinet'} · {startDate} ·{' '}
           <time dateTime={startTime}>{timeFormat.format(new Date(startTime))}</time>–<time dateTime={endTime}>{endLabel}</time>
         </p>
-        {callPath && <Button asChild><Link to={callPath}>Intră în videoconsultație</Link></Button>}
+        {callPath && (
+          <Button asChild>
+            <Link to={callPath} target="_blank" rel="noopener noreferrer">
+              Intră în videoconsultație
+            </Link>
+          </Button>
+        )}
         {online && status === AppointmentStatus.PENDING && !elapsed && (
           <p className="text-sm text-muted-foreground">Poți intra în videoconsultație la ora programării, după ce medicul o confirmă.</p>
         )}

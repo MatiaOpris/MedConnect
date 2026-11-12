@@ -307,14 +307,16 @@ export function AppointmentsPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t">
                       <div>
                         {isOnline && isConfirmed && app.videoRoomUrl && (
-                          <Link
-                            to={`/call/${app.videoRoomUrl.split('/').filter(Boolean).pop()}`}
-                          >
-                            <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+                          <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+                            <Link
+                              to={`/call/${app.videoRoomUrl.split('/').filter(Boolean).pop()}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
                               <Video className="h-4 w-4" />
                               Intră în apel video
-                            </Button>
-                          </Link>
+                            </Link>
+                          </Button>
                         )}
                       </div>
 
