@@ -7,7 +7,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { server } from '@/mocks/server';
 import { AuthProvider } from '../auth/context/AuthContext';
-import { appointmentCallPath, splitAppointments, type PatientAppointment } from './patientAppointments';
+import { splitAppointments, type PatientAppointment } from './patientAppointments';
+import { videoAvailability } from './appointmentVideo';
+
+vi.mock('@/components/video/VideoCall', () => ({ VideoCall: () => null }));
 import { PatientAppointmentsPage } from './PatientAppointmentsPage';
 
 function renderPage(role?: 'patient' | 'doctor') {
@@ -27,7 +30,7 @@ function renderPage(role?: 'patient' | 'doctor') {
 const appointment: PatientAppointment = {
   id: 'a1', status: AppointmentStatus.CONFIRMED, type: ConsultationType.ONLINE,
   startTime: '2026-11-18T08:00:00Z', endTime: '2026-11-18T08:20:00Z',
-  videoRoomUrl: 'https://medconnect.daily.co/room-1',
+  videoRoomUrl: 'https://medconnect.daily.co/medconnect-room-1',
   doctor: { user: { firstName: 'Mara', lastName: 'Ionescu' } },
   specialty: { name: 'Dermatologie' }, consultationNote: null,
 };
@@ -38,14 +41,16 @@ describe('Patient appointments', () => {
     const upcoming = await screen.findByRole('region', { name: 'Programări viitoare' });
     expect(within(upcoming).getByText('În așteptare')).toBeInTheDocument();
     expect(within(upcoming).getByText('Confirmată')).toBeInTheDocument();
-    expect(within(upcoming).getByRole('link', { name: 'Intră în videoconsultație' })).toHaveAttribute('href', '/call/demo-consultatie');
+    const joinButtons = within(upcoming).getAllByRole('button', { name: 'Intră în videoconsultație' });
+    expect(joinButtons[0]).toBeEnabled();
+    expect(joinButtons[1]).toBeDisabled();
     expect(screen.queryByText('Recomandările medicului')).not.toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Trecute' }));
     const history = screen.getByRole('region', { name: 'Programări trecute' });
     expect(within(history).getByText('Finalizată')).toBeInTheDocument();
     expect(within(history).getByText('Revino la control la data stabilită împreună cu medicul.')).toBeInTheDocument();
-    expect(within(history).queryByRole('link', { name: 'Intră în videoconsultație' })).not.toBeInTheDocument();
+    expect(within(history).queryByRole('button', { name: 'Intră în videoconsultație' })).not.toBeInTheDocument();
   });
 
   it('retries a failed request and displays both empty states', async () => {
@@ -98,13 +103,13 @@ describe('Patient appointments', () => {
     expect(result.past.map(({ id }) => id)).toEqual(['cancelled', 'rejected', 'elapsed']);
   });
 
-  it('only routes confirmed online appointments with a Daily room during their scheduled window', () => {
+  it('only enables entry for confirmed online appointments with a Daily room during their scheduled window', () => {
     const active = Date.parse(appointment.startTime);
-    expect(appointmentCallPath(appointment, active)).toBe('/call/room-1');
-    expect(appointmentCallPath(appointment, active - 1)).toBeNull();
-    expect(appointmentCallPath(appointment, Date.parse(appointment.endTime))).toBeNull();
-    expect(appointmentCallPath({ ...appointment, status: AppointmentStatus.PENDING }, active)).toBeNull();
-    expect(appointmentCallPath({ ...appointment, type: ConsultationType.IN_PERSON }, active)).toBeNull();
-    expect(appointmentCallPath({ ...appointment, videoRoomUrl: 'https://daily.co.example.org/room-1' }, active)).toBeNull();
+    expect(videoAvailability(appointment, active)).toBe('available');
+    expect(videoAvailability(appointment, active - 1)).toBe('early');
+    expect(videoAvailability(appointment, Date.parse(appointment.endTime))).toBe('ended');
+    expect(videoAvailability({ ...appointment, status: AppointmentStatus.PENDING }, active)).toBe('pending');
+    expect(videoAvailability({ ...appointment, type: ConsultationType.IN_PERSON }, active)).toBe('in-person');
+    expect(videoAvailability({ ...appointment, videoRoomUrl: 'https://daily.co.example.org/medconnect-room-1' }, active)).toBe('missing-room');
   });
 });

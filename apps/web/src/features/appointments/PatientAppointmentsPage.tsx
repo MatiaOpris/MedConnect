@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AppointmentStatus, ConsultationType } from '@medconnect/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -8,7 +8,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { ApiError } from '@/services/api';
 import { useAuth } from '../auth/context/AuthContext';
-import { appointmentCallPath, getPatientAppointments, splitAppointments, type PatientAppointment } from './patientAppointments';
+import { getPatientAppointments, splitAppointments, type PatientAppointment } from './patientAppointments';
+import { AppointmentVideoJoin } from './AppointmentVideoJoin';
+import { useAppointmentClock } from './appointmentVideo';
 
 const statusInfo = {
   PENDING: { label: 'În așteptare', style: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
@@ -22,10 +24,9 @@ const timeZone = 'Europe/Bucharest';
 const dateFormat = new Intl.DateTimeFormat('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone });
 const timeFormat = new Intl.DateTimeFormat('ro-RO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone });
 
-function AppointmentCard({ appointment, now }: { appointment: PatientAppointment; now: number }) {
+function AppointmentCard({ appointment, now, token }: { appointment: PatientAppointment; now: number; token: string | null }) {
   const { doctor, specialty, startTime, endTime, status, type, consultationNote } = appointment;
   const online = type === ConsultationType.ONLINE;
-  const callPath = appointmentCallPath(appointment, now);
   const elapsed = Date.parse(endTime) <= now;
   const showRecommendations = status === AppointmentStatus.COMPLETED || (status === AppointmentStatus.CONFIRMED && elapsed);
   const recommendations = showRecommendations ? consultationNote?.recommendations.trim() : undefined;
@@ -44,16 +45,7 @@ function AppointmentCard({ appointment, now }: { appointment: PatientAppointment
           {specialty.name} · {online ? 'Online' : 'La cabinet'} · {startDate} ·{' '}
           <time dateTime={startTime}>{timeFormat.format(new Date(startTime))}</time>–<time dateTime={endTime}>{endLabel}</time>
         </p>
-        {callPath && <Button asChild><Link to={callPath}>Intră în videoconsultație</Link></Button>}
-        {online && status === AppointmentStatus.PENDING && !elapsed && (
-          <p className="text-sm text-muted-foreground">Poți intra în videoconsultație la ora programării, după ce medicul o confirmă.</p>
-        )}
-        {online && status === AppointmentStatus.CONFIRMED && Date.parse(startTime) > now && (
-          <p className="text-sm text-muted-foreground">Linkul pentru videoconsultație va fi disponibil la ora programării.</p>
-        )}
-        {online && status === AppointmentStatus.CONFIRMED && Date.parse(startTime) <= now && !elapsed && !callPath && (
-          <p className="text-sm text-muted-foreground">Linkul pentru videoconsultație nu este disponibil momentan.</p>
-        )}
+        <AppointmentVideoJoin appointment={appointment} now={now} token={token} />
         {recommendations && (
           <div className="border-t pt-4">
             <section className="space-y-1 rounded-lg bg-secondary p-4 text-secondary-foreground" aria-label="Recomandările medicului">
@@ -71,7 +63,7 @@ export function PatientAppointmentsPage() {
   const { user, token } = useAuth();
   const patient = user?.role === 'patient';
   const [section, setSection] = useState<'upcoming' | 'past'>('upcoming');
-  const [now, setNow] = useState(Date.now);
+  const now = useAppointmentClock(patient);
   const query = useQuery({
     queryKey: ['patient-appointments', user?.id],
     queryFn: () => getPatientAppointments(token),
@@ -81,13 +73,6 @@ export function PatientAppointmentsPage() {
     refetchInterval: patient && section === 'upcoming' ? 30_000 : false,
     retry: false,
   });
-
-  useEffect(() => {
-    if (!patient) return;
-    const refreshClock = () => setNow(Date.now());
-    const timer = window.setInterval(refreshClock, 1_000);
-    return () => window.clearInterval(timer);
-  }, [patient]);
 
   const appointments = splitAppointments(query.data ?? [], now);
   const upcoming = section === 'upcoming';
@@ -140,7 +125,7 @@ export function PatientAppointmentsPage() {
               )}
               {visible.length ? (
                 <ul className="space-y-4">
-                  {visible.map((appointment) => <li key={appointment.id}><AppointmentCard appointment={appointment} now={now} /></li>)}
+                  {visible.map((appointment) => <li key={appointment.id}><AppointmentCard appointment={appointment} now={now} token={token} /></li>)}
                 </ul>
               ) : (
                 <Card><CardContent className="p-5 text-muted-foreground">

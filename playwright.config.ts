@@ -24,7 +24,11 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     locale: 'ro-RO',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'mobile-chrome', testMatch: '**/video-join.mobile.spec.ts', use: { ...devices['Pixel 7'] } },
+    { name: 'mobile-webkit', testMatch: '**/video-join.mobile.spec.ts', use: { ...devices['iPhone 13'] } },
+  ],
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {

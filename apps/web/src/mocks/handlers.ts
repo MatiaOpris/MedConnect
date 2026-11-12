@@ -103,33 +103,47 @@ const MOCK_DOCTOR = {
   ],
 }
 
+function mockAppointments(): PatientAppointment[] {
+  const now = mockAppointmentTime
+  const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
+  const doctor = { user: { firstName: 'Mara', lastName: 'Ionescu' } }
+  const specialty = { name: 'Dermatologie' }
+  return [
+    {
+      id: 'demo-pending', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.PENDING,
+      startTime: at(1440), endTime: at(1460), videoRoomUrl: null, consultationNote: null,
+    },
+    {
+      id: 'demo-confirmed', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
+      startTime: at(-5), endTime: at(15), videoRoomUrl: 'https://medconnect.daily.co/medconnect-demo-consultatie', consultationNote: null,
+    },
+    {
+      id: 'demo-completed', doctor, specialty, type: ConsultationType.IN_PERSON, status: AppointmentStatus.COMPLETED,
+      startTime: at(-2880), endTime: at(-2850), videoRoomUrl: null,
+      consultationNote: { recommendations: 'Revino la control la data stabilită împreună cu medicul.' },
+    },
+  ]
+}
+
+const mockAppointmentTime = Date.now()
+
 export const handlers = [
   http.get('/api/appointments/my-patient', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'patient') return HttpResponse.json({ message: 'Acces restricționat pacienților.' }, { status: 403 })
-    if (user.id !== 'user-patient-1') return HttpResponse.json([])
-
-    const now = Date.now()
-    const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
-    const doctor = { user: { firstName: 'Mara', lastName: 'Ionescu' } }
-    const specialty = { name: 'Dermatologie' }
-    const appointments: PatientAppointment[] = [
-      {
-        id: 'demo-pending', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.PENDING,
-        startTime: at(1440), endTime: at(1460), videoRoomUrl: null, consultationNote: null,
-      },
-      {
-        id: 'demo-confirmed', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
-        startTime: at(-5), endTime: at(15), videoRoomUrl: 'https://medconnect.daily.co/demo-consultatie', consultationNote: null,
-      },
-      {
-        id: 'demo-completed', doctor, specialty, type: ConsultationType.IN_PERSON, status: AppointmentStatus.COMPLETED,
-        startTime: at(-2880), endTime: at(-2850), videoRoomUrl: null,
-        consultationNote: { recommendations: 'Revino la control la data stabilită împreună cu medicul.' },
-      },
-    ]
-    return HttpResponse.json(appointments)
+    return HttpResponse.json(user.id === 'user-patient-1' ? mockAppointments() : [])
+  }),
+  http.get('/api/appointments/my-doctor', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    const patient = { firstName: 'Sarah', lastName: 'Connor' }
+    return HttpResponse.json(user.id === 'user-doctor-1' ? mockAppointments().map((appointment) => ({ ...appointment, patient })) : [])
+  }),
+  http.post('/api/appointments/:id/video-token', ({ request }) => {
+    if (!getSignedInMockUser(request)) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    return HttpResponse.json({ message: 'Videoconsultația reală necesită conectarea la API și Daily.' }, { status: 503 })
   }),
 
   // Mock Specialties (Team Matia)

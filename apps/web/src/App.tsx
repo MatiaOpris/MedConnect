@@ -13,6 +13,7 @@ import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
 import { PatientAppointmentsPage } from './features/appointments/PatientAppointmentsPage';
+import { DoctorSchedulePage } from './features/appointments/DoctorSchedulePage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
@@ -163,16 +164,7 @@ export function App() {
                 />
               }
             />
-            <Route
-              path="/schedule"
-              element={
-                <RoleViewPage
-                  title="Daily Schedule"
-                  subtitle="Shift times, consultation slots, and patient arrivals"
-                  role="doctor"
-                />
-              }
-            />
+            <Route path="/schedule" element={<DoctorSchedulePage />} />
             <Route
               path="/consultations"
               element={

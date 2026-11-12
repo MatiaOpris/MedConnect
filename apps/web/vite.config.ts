@@ -35,5 +35,5 @@ export default defineConfig({
       include: [/node_modules/, /packages[\\/]shared[\\/]dist/],
     },
   },
-  optimizeDeps: { include: ['@medconnect/shared'] },
+  optimizeDeps: { exclude: ['@medconnect/shared'] },
 });

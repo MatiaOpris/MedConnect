@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AppointmentStatus, ConsultationType, DoctorApprovalStatus } from '@prisma/client';
-import { CreateAppointmentInput, ConsultationNoteInput } from '@medconnect/shared';
+import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput, getAppointmentVideoRoomName } from '@medconnect/shared';
 import { VideoService } from '../video/video.service';
 
 @Injectable()
@@ -55,7 +55,7 @@ export class AppointmentsService {
     let videoRoomUrl: string | undefined = undefined;
     if (data.type === ConsultationType.ONLINE) {
       // Room name based on doctor and patient
-      const room = await this.videoService.createRoom(`medconnect-${doctor.id.slice(0, 8)}-${Date.now()}`);
+      const room = await this.videoService.createRoom(`${APPOINTMENT_ROOM_PREFIX}${doctor.id.slice(0, 8)}-${Date.now()}`, endTime);
       videoRoomUrl = room.roomUrl;
     }
 
@@ -137,6 +137,31 @@ export class AppointmentsService {
         consultationNote: true,
       },
     });
+  }
+
+  async joinVideoAppointment(appointmentId: string, userId: string) {
+    const userName = { firstName: true, lastName: true } as const;
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, OR: [{ patientId: userId }, { doctor: { userId } }] },
+      select: {
+        patientId: true, status: true, type: true, startTime: true, endTime: true, videoRoomUrl: true,
+        patient: { select: userName },
+        doctor: { select: { user: { select: userName } } },
+      },
+    });
+    if (!appointment) throw new NotFoundException('Programarea nu a fost găsită.');
+
+    const now = Date.now();
+    if (appointment.type !== ConsultationType.ONLINE || appointment.status !== AppointmentStatus.CONFIRMED ||
+        now < appointment.startTime.getTime() || now >= appointment.endTime.getTime()) {
+      throw new ForbiddenException('Videoconsultația este disponibilă doar în intervalul programării online confirmate.');
+    }
+
+    const roomName = getAppointmentVideoRoomName(appointment.videoRoomUrl);
+    if (!roomName) throw new NotFoundException('Camera video nu este disponibilă pentru această programare.');
+
+    const participant = appointment.patientId === userId ? appointment.patient : appointment.doctor.user;
+    return this.videoService.createJoinToken(roomName, `${participant.firstName} ${participant.lastName}`.trim(), appointment.endTime);
   }
 
   async addConsultationNote(
