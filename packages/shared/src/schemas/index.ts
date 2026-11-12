@@ -59,16 +59,57 @@ export const consultationNoteSchema = z.object({
 
 export type ConsultationNoteInput = z.infer<typeof consultationNoteSchema>;
 
+const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const timeField = z
+  .string()
+  .regex(TIME_REGEX, 'Format oră invalid (HH:mm)')
+  .refine((t) => !TIME_REGEX.test(t) || Number(t.slice(3)) % 5 === 0, 'Minutele trebuie să fie multiplu de 5');
+
+/** Interval de lucru în ora locală (Europe/Bucharest), `HH:mm`. Pauzele (isBreak) sunt în afara scopului. */
 export const weeklyScheduleItemSchema = z.object({
-  dayOfWeek: z.nativeEnum(DayOfWeek),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format oră invalid (HH:mm)'),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format oră invalid (HH:mm)'),
-  isBreak: z.boolean().optional().default(false),
+  dayOfWeek: z.nativeEnum(DayOfWeek, { errorMap: () => ({ message: 'Zi a săptămânii invalidă' }) }),
+  startTime: timeField,
+  endTime: timeField,
+  isBreak: z
+    .literal(false, { errorMap: () => ({ message: 'Pauzele nu sunt suportate în programul săptămânal' }) })
+    .optional(),
 });
 
-export const updateWeeklyScheduleSchema = z.object({
-  slots: z.array(weeklyScheduleItemSchema),
-});
+export const updateWeeklyScheduleSchema = z
+  .object({
+    slots: z.array(weeklyScheduleItemSchema),
+  })
+  .superRefine(({ slots }, ctx) => {
+    const byDay = new Map<string, Array<{ start: number; end: number; index: number }>>();
+    slots.forEach((slot, index) => {
+      if (!TIME_REGEX.test(slot.startTime) || !TIME_REGEX.test(slot.endTime)) return;
+      const start = toMinutes(slot.startTime);
+      const end = toMinutes(slot.endTime);
+      if (end <= start) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['slots', index, 'endTime'],
+          message: 'Ora de final trebuie să fie după ora de început',
+        });
+        return;
+      }
+      byDay.set(slot.dayOfWeek, [...(byDay.get(slot.dayOfWeek) ?? []), { start, end, index }]);
+    });
+    for (const intervals of byDay.values()) {
+      const sorted = [...intervals].sort((a, b) => a.start - b.start);
+      for (let i = 1; i < sorted.length; i++) {
+        // Intervalele adiacente (final == început următor) sunt permise.
+        if (sorted[i].start < sorted[i - 1].end) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['slots', sorted[i].index],
+            message: 'Intervalele din aceeași zi nu se pot suprapune',
+          });
+        }
+      }
+    }
+  });
 
 export type UpdateWeeklyScheduleInput = z.infer<typeof updateWeeklyScheduleSchema>;
 

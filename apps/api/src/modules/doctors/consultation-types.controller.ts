@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -10,7 +9,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ZodSchema } from 'zod';
 import {
   UserRole,
   consultationTypeInputSchema,
@@ -20,16 +18,8 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { parseBody } from '../../common/validation/parse-body';
 import { ConsultationTypesService } from './consultation-types.service';
-
-/** Validează cu schema Zod partajată; datele invalide devin 400 cu mesajele schemei. */
-function parseBody<T>(schema: ZodSchema<T>, body: unknown): T {
-  const result = schema.safeParse(body);
-  if (!result.success) {
-    throw new BadRequestException(result.error.issues.map((issue) => issue.message));
-  }
-  return result.data;
-}
 
 @ApiTags('Medici')
 @Controller('doctors/me/consultation-types')
