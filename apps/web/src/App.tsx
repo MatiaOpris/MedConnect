@@ -12,6 +12,7 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
+import { PatientAppointmentsPage } from './features/appointments/PatientAppointmentsPage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
@@ -128,17 +129,7 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
 
             {/* Patient routes */}
-            <Route
-              path="/appointments"
-              element={
-                <RoleViewPage
-                  title="My Appointments"
-                  subtitle="Schedule and view past or upcoming medical consultations"
-                  role="patient"
-                  actionLabel="Book Appointment"
-                />
-              }
-            />
+            <Route path="/appointments" element={<PatientAppointmentsPage />} />
             <Route
               path="/records"
               element={
