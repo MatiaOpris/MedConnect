@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DoctorsService } from './doctors.service';
 import { DoctorsController } from './doctors.controller';
+import { AvailabilityController } from './availability.controller';
+import { AvailabilityService } from './availability.service';
 import { DoctorSpecialtiesController } from './doctor-specialties.controller';
 import { DoctorSpecialtiesService } from './doctor-specialties.service';
 import { DoctorProfileController } from './doctor-profile.controller';
@@ -18,6 +20,7 @@ import { WeeklyScheduleService } from './weekly-schedule.service';
     DoctorSpecialtiesController,
     ConsultationTypesController,
     WeeklyScheduleController,
+    AvailabilityController,
   ],
   providers: [
     DoctorsService,
@@ -25,6 +28,7 @@ import { WeeklyScheduleService } from './weekly-schedule.service';
     DoctorSpecialtiesService,
     ConsultationTypesService,
     WeeklyScheduleService,
+    AvailabilityService,
   ],
   exports: [DoctorsService],
 })

@@ -200,5 +200,22 @@ describe('cancel and reschedule schemas', () => {
     expect(rescheduleAppointmentSchema.safeParse({ startTime: '2099-01-01T10:00:00.000Z' }).success).toBe(true);
     expect(rescheduleAppointmentSchema.safeParse({ startTime: 'tomorrow' }).success).toBe(false);
     expect(rescheduleAppointmentSchema.safeParse({}).success).toBe(false);
+
+import type { PrismaService } from '../../database/prisma.service';
+import type { VideoService } from '../video/video.service';
+import { AppointmentsService } from './appointments.service';
+
+describe('Patient appointment history', () => {
+  it('scopes the query to the patient and selects only the patient-facing part of consultation notes', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { appointment: { findMany } } as unknown as PrismaService;
+    const service = new AppointmentsService(prisma, {} as VideoService);
+
+    await service.getPatientAppointments('patient-1');
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { patientId: 'patient-1' },
+      include: expect.objectContaining({ consultationNote: { select: { recommendations: true } } }),
+    }));
   });
 });
