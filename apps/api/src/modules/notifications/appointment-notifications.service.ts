@@ -11,6 +11,7 @@ export const REMINDER_HOURS = [24, 1];
 export interface ReminderJobData {
   appointmentId: string;
   hoursLeft: number;
+  startTime: string; // start of the appointment when the job was planned
 }
 
 const CLINIC_TIME_ZONE = 'Europe/Bucharest';
@@ -102,9 +103,10 @@ export class AppointmentNotificationsService implements OnModuleInit, OnModuleDe
         if (sendAt.getTime() <= now.getTime()) continue; // too late for this reminder
         await this.boss.send(
           REMINDER_QUEUE,
-          { appointmentId, hoursLeft } satisfies ReminderJobData,
-          // same key = same job, so confirming twice does not create double reminders
-          { startAfter: sendAt, singletonKey: `${appointmentId}:${hoursLeft}` },
+          { appointmentId, hoursLeft, startTime: appointment.startTime.toISOString() } satisfies ReminderJobData,
+          // same key = same job, so confirming twice does not create double reminders.
+          // The start time is part of the key, so a rescheduled appointment gets new jobs
+          { startAfter: sendAt, singletonKey: `${appointmentId}:${appointment.startTime.getTime()}:${hoursLeft}` },
         );
       }
     } catch (error) {
@@ -117,6 +119,9 @@ export class AppointmentNotificationsService implements OnModuleInit, OnModuleDe
     const appointment = await this.loadAppointment(data.appointmentId);
     if (!appointment || appointment.status !== AppointmentStatus.CONFIRMED || appointment.startTime <= now) {
       return false; // cancelled, rejected or already over
+    }
+    if (appointment.startTime.toISOString() !== data.startTime) {
+      return false; // the appointment was moved, the jobs for the new time are separate
     }
 
     const { date, time } = formatDateTime(appointment.startTime);

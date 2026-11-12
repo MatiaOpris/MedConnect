@@ -69,13 +69,13 @@ describe('AppointmentNotificationsService', () => {
 
       expect(mockBoss.send).toHaveBeenCalledWith(
         REMINDER_QUEUE,
-        { appointmentId: 'app-1', hoursLeft: 24 },
-        { startAfter: new Date('2026-11-16T08:00:00Z'), singletonKey: 'app-1:24' },
+        { appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() },
+        { startAfter: new Date('2026-11-16T08:00:00Z'), singletonKey: `app-1:${start.getTime()}:24` },
       );
       expect(mockBoss.send).toHaveBeenCalledWith(
         REMINDER_QUEUE,
-        { appointmentId: 'app-1', hoursLeft: 1 },
-        { startAfter: new Date('2026-11-17T07:00:00Z'), singletonKey: 'app-1:1' },
+        { appointmentId: 'app-1', hoursLeft: 1, startTime: start.toISOString() },
+        { startAfter: new Date('2026-11-17T07:00:00Z'), singletonKey: `app-1:${start.getTime()}:1` },
       );
     });
 
@@ -86,7 +86,7 @@ describe('AppointmentNotificationsService', () => {
       await service.scheduleReminders('app-1', new Date('2026-11-17T03:00:00Z'));
 
       expect(mockBoss.send).toHaveBeenCalledTimes(1);
-      expect(mockBoss.send.mock.calls[0][1]).toEqual({ appointmentId: 'app-1', hoursLeft: 1 });
+      expect(mockBoss.send.mock.calls[0][1]).toEqual({ appointmentId: 'app-1', hoursLeft: 1, startTime: start.toISOString() });
     });
 
     it('does nothing when the queue is not running', async () => {
@@ -103,7 +103,7 @@ describe('AppointmentNotificationsService', () => {
     it('sends the reminder for a confirmed appointment', async () => {
       mockPrisma.appointment.findUnique.mockResolvedValue(appointment());
 
-      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24 }, now)).resolves.toBe(true);
+      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() }, now)).resolves.toBe(true);
 
       expect(mockEmail.sendAppointmentReminder).toHaveBeenCalledWith(
         'patient@example.com',
@@ -114,16 +114,25 @@ describe('AppointmentNotificationsService', () => {
     it.each(['CANCELLED', 'REJECTED', 'PENDING'])('sends nothing when the appointment is %s', async (status) => {
       mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status }));
 
-      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24 }, now)).resolves.toBe(false);
+      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() }, now)).resolves.toBe(false);
       expect(mockEmail.sendAppointmentReminder).not.toHaveBeenCalled();
     });
 
     it('sends nothing when the appointment is gone or already started', async () => {
       mockPrisma.appointment.findUnique.mockResolvedValue(null);
-      await expect(service.handleReminder({ appointmentId: 'x', hoursLeft: 1 }, now)).resolves.toBe(false);
+      await expect(service.handleReminder({ appointmentId: 'x', hoursLeft: 1, startTime: start.toISOString() }, now)).resolves.toBe(false);
 
       mockPrisma.appointment.findUnique.mockResolvedValue(appointment());
-      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 1 }, new Date('2026-11-17T09:00:00Z'))).resolves.toBe(false);
+      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 1, startTime: start.toISOString() }, new Date('2026-11-17T09:00:00Z'))).resolves.toBe(false);
+      expect(mockEmail.sendAppointmentReminder).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the appointment was moved after the job was planned', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ startTime: new Date('2026-11-18T08:00:00Z') }));
+
+      await expect(
+        service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() }, now),
+      ).resolves.toBe(false);
       expect(mockEmail.sendAppointmentReminder).not.toHaveBeenCalled();
     });
 
@@ -131,7 +140,7 @@ describe('AppointmentNotificationsService', () => {
       mockPrisma.appointment.findUnique.mockResolvedValue(appointment());
       mockEmail.sendAppointmentReminder.mockRejectedValue(new Error('smtp down'));
 
-      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24 }, now)).rejects.toThrow('smtp down');
+      await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() }, now)).rejects.toThrow('smtp down');
     });
   });
 });
