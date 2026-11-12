@@ -18,6 +18,7 @@ import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoleViewPage } from './features/dashboard/RoleViewPage';
+import { WeeklySchedulePage } from './features/schedule/WeeklySchedulePage';
 
 function HomePage() {
   return (
@@ -163,16 +164,7 @@ export function App() {
                 />
               }
             />
-            <Route
-              path="/schedule"
-              element={
-                <RoleViewPage
-                  title="Daily Schedule"
-                  subtitle="Shift times, consultation slots, and patient arrivals"
-                  role="doctor"
-                />
-              }
-            />
+            <Route path="/schedule" element={<WeeklySchedulePage />} />
             <Route
               path="/consultations"
               element={
