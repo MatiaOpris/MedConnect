@@ -18,6 +18,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/Input';
 import { ErrorMessage } from '@/components/ui/error-message';
+import { openCallWindow } from '@/services/video';
 import {
   getPatientAppointments,
   cancelAppointment,
@@ -315,6 +316,7 @@ export function AppointmentsPage() {
                                 href={callPath}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                onClick={(e) => openCallWindow(callPath, e)}
                               >
                                 <Video className="h-4 w-4" />
                                 Intră în apel video
