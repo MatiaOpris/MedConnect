@@ -9,12 +9,14 @@ import { PrismaService } from '../../database/prisma.service';
 import { AppointmentStatus, ConsultationType, DoctorApprovalStatus } from '@prisma/client';
 import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput, getAppointmentVideoRoomName } from '@medconnect/shared';
 import { VideoService } from '../video/video.service';
+import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
 
 @Injectable()
 export class AppointmentsService {
   constructor(
     private prisma: PrismaService,
     private videoService: VideoService,
+    private notifications: AppointmentNotificationsService,
   ) {}
 
   async createAppointment(patientUserId: string, data: CreateAppointmentInput) {
@@ -85,14 +87,19 @@ export class AppointmentsService {
 
   async confirmAppointment(appointmentId: string, doctorUserId: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
-    return this.prisma.appointment.update({
+    this.assertPending(appointment.status, 'confirmed');
+    const confirmed = await this.prisma.appointment.update({
       where: { id: appointment.id },
       data: { status: AppointmentStatus.CONFIRMED },
     });
+    // Confirmation email and reminders, this never throws
+    await this.notifications.notifyConfirmed(confirmed.id);
+    return confirmed;
   }
 
   async rejectAppointment(appointmentId: string, doctorUserId: string, reason?: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    this.assertPending(appointment.status, 'rejected');
     return this.prisma.appointment.update({
       where: { id: appointment.id },
       data: {
@@ -100,6 +107,62 @@ export class AppointmentsService {
         cancellationReason: reason || 'Refuzat de medic',
       },
     });
+  }
+
+  // The patient cancels their own appointment (pending or confirmed, and not started yet).
+  // The status check in the reminder job means no more reminders are sent after this.
+  async cancelAppointment(appointmentId: string, patientUserId: string, reason?: string) {
+    const appointment = await this.findAppointmentForPatient(appointmentId, patientUserId);
+    this.assertChangeable(appointment, 'cancelled');
+
+    return this.prisma.appointment.update({
+      where: { id: appointment.id },
+      data: {
+        status: AppointmentStatus.CANCELLED,
+        cancellationReason: reason || 'Cancelled by the patient',
+      },
+    });
+  }
+
+  // The patient moves their own appointment to another time. The length stays the same.
+  // The appointment goes back to PENDING, because the doctor has to confirm the new time.
+  async rescheduleAppointment(appointmentId: string, patientUserId: string, newStart: string) {
+    const appointment = await this.findAppointmentForPatient(appointmentId, patientUserId);
+    this.assertChangeable(appointment, 'rescheduled');
+
+    const startTime = new Date(newStart);
+    if (startTime.getTime() <= Date.now()) {
+      throw new BadRequestException('The new time must be in the future.');
+    }
+    const endTime = new Date(startTime.getTime() + (appointment.endTime.getTime() - appointment.startTime.getTime()));
+
+    // Same rule as when creating: no overlap with other active appointments of the doctor (this one is ignored)
+    const overlapping = await this.prisma.appointment.findFirst({
+      where: {
+        id: { not: appointment.id },
+        doctorId: appointment.doctorId,
+        status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.REJECTED] },
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
+      },
+    });
+    if (overlapping) {
+      throw new ConflictException('The selected time overlaps with another appointment of the doctor.');
+    }
+
+    try {
+      return await this.prisma.appointment.update({
+        where: { id: appointment.id },
+        data: { startTime, endTime, status: AppointmentStatus.PENDING },
+      });
+    } catch (error) {
+      // Two requests for the same time at once: the exclusion constraint in the database stops the second one
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('no_overlapping_appointments') || message.includes('23P01')) {
+        throw new ConflictException('The selected time overlaps with another appointment of the doctor.');
+      }
+      throw error;
+    }
   }
 
   async getPatientAppointments(patientUserId: string) {
@@ -110,6 +173,8 @@ export class AppointmentsService {
         doctor: {
           include: {
             user: { select: { firstName: true, lastName: true, email: true } },
+            specialties: { include: { specialty: true } },
+            consultationTypes: true,
           },
         },
         specialty: true,
@@ -185,6 +250,33 @@ export class AppointmentsService {
         recommendations: data.recommendations,
       },
     });
+  }
+
+  private assertPending(status: AppointmentStatus, action: string) {
+    if (status !== AppointmentStatus.PENDING) {
+      throw new ConflictException(`Only a pending appointment can be ${action}.`);
+    }
+  }
+
+  private assertChangeable(appointment: { status: AppointmentStatus; startTime: Date }, action: string) {
+    const active = appointment.status === AppointmentStatus.PENDING || appointment.status === AppointmentStatus.CONFIRMED;
+    if (!active) {
+      throw new ConflictException(`This appointment cannot be ${action} because it is ${appointment.status.toLowerCase()}.`);
+    }
+    if (appointment.startTime.getTime() <= Date.now()) {
+      throw new BadRequestException(`An appointment that already started cannot be ${action}.`);
+    }
+  }
+
+  private async findAppointmentForPatient(appointmentId: string, patientUserId: string) {
+    const appointment = await this.prisma.appointment.findUnique({ where: { id: appointmentId } });
+    if (!appointment) {
+      throw new NotFoundException('Appointment not found.');
+    }
+    if (appointment.patientId !== patientUserId) {
+      throw new ForbiddenException('You can only change your own appointments.');
+    }
+    return appointment;
   }
 
   private async findAppointmentForDoctor(appointmentId: string, doctorUserId: string) {

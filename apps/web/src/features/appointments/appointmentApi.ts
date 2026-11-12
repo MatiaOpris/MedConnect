@@ -1,0 +1,55 @@
+import { fetchApi } from '@/services/api';
+import type { DoctorProfileDetails } from '../doctors/doctorProfileApi';
+import type { AppointmentVideoDetails } from './appointmentVideo';
+
+export type ConsultationType = AppointmentVideoDetails['type'];
+
+export interface AppointmentItem extends AppointmentVideoDetails {
+  patientId: string;
+  doctorId: string;
+  specialtyId: string;
+  price: number | string;
+  cancellationReason?: string | null;
+  doctor: DoctorProfileDetails;
+  specialty: {
+    id: string;
+    name: string;
+    description?: string | null;
+  };
+  consultationNote?: { recommendations: string } | null;
+}
+
+export interface CreateAppointmentPayload {
+  doctorId: string;
+  specialtyId: string;
+  type: ConsultationType;
+  startTime: string;
+}
+
+export function getPatientAppointments(token: string | null) {
+  return fetchApi<AppointmentItem[]>('/appointments/my-patient', {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+}
+
+export function createAppointment(payload: CreateAppointmentPayload) {
+  return fetchApi<AppointmentItem>('/appointments', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelAppointment(id: string, reason: string, token: string | null) {
+  return fetchApi<AppointmentItem>(`/appointments/${encodeURIComponent(id)}/cancel`, {
+    method: 'PATCH',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function rescheduleAppointment(id: string, startTime: string) {
+  return fetchApi<AppointmentItem>(`/appointments/${encodeURIComponent(id)}/reschedule`, {
+    method: 'PATCH',
+    body: JSON.stringify({ startTime }),
+  });
+}

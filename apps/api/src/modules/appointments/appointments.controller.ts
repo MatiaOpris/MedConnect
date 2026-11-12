@@ -19,7 +19,10 @@ import {
   ConsultationNoteInput,
   createAppointmentSchema,
   consultationNoteSchema,
+  cancelAppointmentSchema,
+  rescheduleAppointmentSchema,
 } from '@medconnect/shared';
+import { parseBody } from '../../common/validation/parse-body';
 
 @ApiTags('Programări')
 @Controller('appointments')
@@ -57,6 +60,22 @@ export class AppointmentsController {
   @ApiOperation({ summary: 'Intrare în videoconsultația proprie în intervalul programării' })
   async joinVideo(@Param('id') id: string, @CurrentUser('id') userId: string) {
     return this.appointmentsService.joinVideoAppointment(id, userId);
+  }
+
+  @Patch(':id/cancel')
+  @Roles(UserRole.PATIENT)
+  @ApiOperation({ summary: 'Cancel an own appointment (patient)' })
+  async cancel(@Param('id') id: string, @CurrentUser('id') patientId: string, @Body() body: unknown) {
+    const { reason } = parseBody(cancelAppointmentSchema, body ?? {});
+    return this.appointmentsService.cancelAppointment(id, patientId, reason);
+  }
+
+  @Patch(':id/reschedule')
+  @Roles(UserRole.PATIENT)
+  @ApiOperation({ summary: 'Move an own appointment to another time (patient)' })
+  async reschedule(@Param('id') id: string, @CurrentUser('id') patientId: string, @Body() body: unknown) {
+    const { startTime } = parseBody(rescheduleAppointmentSchema, body);
+    return this.appointmentsService.rescheduleAppointment(id, patientId, startTime);
   }
 
   @Patch(':id/confirm')

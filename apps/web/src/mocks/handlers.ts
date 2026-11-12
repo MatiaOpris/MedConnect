@@ -1,6 +1,13 @@
 import { http, HttpResponse, delay } from 'msw'
-import { AppointmentStatus, ConsultationType, registerPatientSchema, updateProfileSchema } from '@medconnect/shared'
-import type { PatientAppointment } from '../features/appointments/patientAppointments'
+import {
+  AppointmentStatus,
+  ConsultationType,
+  DayOfWeek,
+  registerPatientSchema,
+  updateProfileSchema,
+  updateWeeklyScheduleSchema,
+  type WeeklyScheduleSlot,
+} from '@medconnect/shared'
 
 interface MockUserRecord {
   id: string
@@ -12,6 +19,7 @@ interface MockUserRecord {
   phoneNumber?: string | null
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
+  weeklySchedule?: WeeklyScheduleSlot[]
 }
 
 const DEFAULT_USERS: MockUserRecord[] = [
@@ -88,58 +96,206 @@ function contactProfile(user: MockUserRecord) {
   }
 }
 
-const MOCK_DOCTOR = {
-  id: 'doc-1',
-  clinicName: 'CardioMed Center',
-  city: 'București',
-  experienceYears: 12,
-  consultationFee: 250,
-  bio: 'Medic cardiolog cu experiență în evaluarea și monitorizarea afecțiunilor cardiovasculare.',
-  user: { firstName: 'Andrei', lastName: 'Popescu', email: 'dr.popescu@medconnect.local' },
-  specialties: [{ specialty: { id: 'spec-1', name: 'Cardiologie' } }],
-  consultationTypes: [
-    { type: 'ONLINE', durationMinutes: 20, price: 180 },
-    { type: 'IN_PERSON', durationMinutes: 30, price: 250 },
-  ],
+export const MOCK_DOCTORS = [
+  {
+    id: 'doc-1',
+    clinicName: 'CardioMed Center',
+    city: 'București',
+    experienceYears: 12,
+    consultationFee: 250,
+    bio: 'Medic cardiolog cu experiență în evaluarea și monitorizarea afecțiunilor cardiovasculare.',
+    user: { firstName: 'Andrei', lastName: 'Popescu', email: 'dr.popescu@medconnect.local' },
+    specialties: [{ specialty: { id: 'spec-1', name: 'Cardiologie' } }],
+    consultationTypes: [
+      { type: 'ONLINE' as const, durationMinutes: 20, price: 180 },
+      { type: 'IN_PERSON' as const, durationMinutes: 30, price: 250 },
+    ],
+    weeklySchedules: [
+      { dayOfWeek: 'MONDAY' as const, startTime: '09:00', endTime: '17:00' },
+      { dayOfWeek: 'TUESDAY' as const, startTime: '09:00', endTime: '17:00' },
+      { dayOfWeek: 'WEDNESDAY' as const, startTime: '09:00', endTime: '17:00' },
+      { dayOfWeek: 'THURSDAY' as const, startTime: '09:00', endTime: '17:00' },
+      { dayOfWeek: 'FRIDAY' as const, startTime: '09:00', endTime: '15:00' },
+    ],
+  },
+  {
+    id: 'doc-2',
+    clinicName: 'DermaLife Clinic',
+    city: 'Cluj-Napoca',
+    experienceYears: 8,
+    consultationFee: 200,
+    bio: 'Medic specialist dermatolog, axat pe dermatologie clinică, estetică și leziuni pigmentare.',
+    user: { firstName: 'Elena', lastName: 'Dumitrescu', email: 'dr.dumitrescu@medconnect.local' },
+    specialties: [{ specialty: { id: 'spec-2', name: 'Dermatologie' } }],
+    consultationTypes: [
+      { type: 'ONLINE' as const, durationMinutes: 20, price: 160 },
+      { type: 'IN_PERSON' as const, durationMinutes: 30, price: 200 },
+    ],
+    weeklySchedules: [
+      { dayOfWeek: 'MONDAY' as const, startTime: '10:00', endTime: '18:00' },
+      { dayOfWeek: 'WEDNESDAY' as const, startTime: '10:00', endTime: '18:00' },
+      { dayOfWeek: 'FRIDAY' as const, startTime: '09:00', endTime: '14:00' },
+    ],
+  },
+  {
+    id: 'doc-3',
+    clinicName: 'NeuroMed Center',
+    city: 'Iași',
+    experienceYears: 15,
+    consultationFee: 280,
+    bio: 'Medic primar neurologie cu competențe în electromiografie și patologii cerebrovasculare.',
+    user: { firstName: 'Radu', lastName: 'Ionescu', email: 'dr.ionescu@medconnect.local' },
+    specialties: [{ specialty: { id: 'spec-3', name: 'Neurologie' } }],
+    consultationTypes: [
+      { type: 'ONLINE' as const, durationMinutes: 25, price: 220 },
+      { type: 'IN_PERSON' as const, durationMinutes: 40, price: 280 },
+    ],
+    weeklySchedules: [
+      { dayOfWeek: 'TUESDAY' as const, startTime: '08:30', endTime: '16:30' },
+      { dayOfWeek: 'THURSDAY' as const, startTime: '08:30', endTime: '16:30' },
+    ],
+  },
+  {
+    id: 'doc-4',
+    clinicName: 'Clinica Copiilor',
+    city: 'București',
+    experienceYears: 10,
+    consultationFee: 220,
+    bio: 'Medic pediatru pasionat de îngrijirea pediatrică preventivă și dezvoltarea armonioasă a copilului.',
+    user: { firstName: 'Ana', lastName: 'Vasilescu', email: 'dr.vasilescu@medconnect.local' },
+    specialties: [{ specialty: { id: 'spec-4', name: 'Pediatrie' } }],
+    consultationTypes: [
+      { type: 'ONLINE' as const, durationMinutes: 20, price: 170 },
+      { type: 'IN_PERSON' as const, durationMinutes: 30, price: 220 },
+    ],
+    weeklySchedules: [
+      { dayOfWeek: 'MONDAY' as const, startTime: '09:00', endTime: '16:00' },
+      { dayOfWeek: 'TUESDAY' as const, startTime: '09:00', endTime: '16:00' },
+      { dayOfWeek: 'WEDNESDAY' as const, startTime: '09:00', endTime: '16:00' },
+      { dayOfWeek: 'THURSDAY' as const, startTime: '09:00', endTime: '16:00' },
+      { dayOfWeek: 'FRIDAY' as const, startTime: '09:00', endTime: '14:00' },
+    ],
+  },
+]
+
+export const MOCK_DOCTOR = MOCK_DOCTORS[0]
+
+export interface MockAppointmentRecord {
+  id: string
+  patientId: string
+  doctorId: string
+  specialtyId: string
+  type: 'ONLINE' | 'IN_PERSON'
+  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'REJECTED' | 'COMPLETED'
+  startTime: string
+  endTime: string
+  price: number
+  videoRoomUrl?: string
+  cancellationReason?: string
+  consultationNote?: { recommendations: string } | null
+  doctor: typeof MOCK_DOCTORS[0]
+  specialty: { id: string; name: string }
 }
 
-function mockAppointments(): PatientAppointment[] {
+const INITIAL_MOCK_APPOINTMENTS: MockAppointmentRecord[] = [
+  {
+    id: 'app-1',
+    patientId: 'user-patient-1',
+    doctorId: 'doc-1',
+    specialtyId: 'spec-1',
+    type: 'ONLINE',
+    status: 'CONFIRMED',
+    startTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    endTime: new Date(Date.now() + 24 * 60 * 60 * 1000 + 20 * 60 * 1000).toISOString(),
+    price: 180,
+    videoRoomUrl: 'https://medconnect.daily.co/medconnect-doc-1-room',
+    doctor: MOCK_DOCTORS[0],
+    specialty: { id: 'spec-1', name: 'Cardiologie' },
+  },
+  {
+    id: 'app-2',
+    patientId: 'user-patient-1',
+    doctorId: 'doc-2',
+    specialtyId: 'spec-2',
+    type: 'IN_PERSON',
+    status: 'PENDING',
+    startTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+    endTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 30 * 60 * 1000).toISOString(),
+    price: 200,
+    doctor: MOCK_DOCTORS[1],
+    specialty: { id: 'spec-2', name: 'Dermatologie' },
+  },
+]
+
+const mockAppointmentTime = Date.now()
+let activeAppointments: MockAppointmentRecord[] = [...INITIAL_MOCK_APPOINTMENTS, ...mockAppointments()]
+
+export function resetMockAppointments() {
+  activeAppointments = structuredClone([...INITIAL_MOCK_APPOINTMENTS, ...mockAppointments()])
+}
+
+function mockAppointments(): MockAppointmentRecord[] {
   const now = mockAppointmentTime
   const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
-  const doctor = { user: { firstName: 'Mara', lastName: 'Ionescu' } }
-  const specialty = { name: 'Dermatologie' }
+  const base = INITIAL_MOCK_APPOINTMENTS[1]
+  const doctor = { ...base.doctor, user: { ...base.doctor.user, firstName: 'Mara', lastName: 'Ionescu' } }
   return [
     {
-      id: 'demo-pending', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.PENDING,
-      startTime: at(1440), endTime: at(1460), videoRoomUrl: null, consultationNote: null,
+      ...base, id: 'demo-pending', doctor, type: ConsultationType.ONLINE, status: AppointmentStatus.PENDING,
+      startTime: at(1440), endTime: at(1460),
     },
     {
-      id: 'demo-confirmed', doctor, specialty, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
+      ...base, id: 'demo-confirmed', doctor, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
       startTime: at(-5), endTime: at(15), videoRoomUrl: 'https://medconnect.daily.co/medconnect-demo-consultatie', consultationNote: null,
     },
     {
-      id: 'demo-completed', doctor, specialty, type: ConsultationType.IN_PERSON, status: AppointmentStatus.COMPLETED,
-      startTime: at(-2880), endTime: at(-2850), videoRoomUrl: null,
+      ...base, id: 'demo-completed', doctor, type: ConsultationType.IN_PERSON, status: AppointmentStatus.COMPLETED,
+      startTime: at(-2880), endTime: at(-2850),
       consultationNote: { recommendations: 'Revino la control la data stabilită împreună cu medicul.' },
     },
   ]
 }
 
-const mockAppointmentTime = Date.now()
-
 export const handlers = [
+  http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a vedea programul.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Doar medicii pot accesa programul de lucru.' }, { status: 403 })
+    return HttpResponse.json(user.weeklySchedule ?? [])
+  }),
+
+  http.put('/api/doctors/me/weekly-schedule', async ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a edita programul.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Doar medicii pot edita programul de lucru.' }, { status: 403 })
+    const result = updateWeeklyScheduleSchema.safeParse(await request.json())
+    if (!result.success) {
+      return HttpResponse.json({
+        message: result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+      }, { status: 400 })
+    }
+
+    const days = Object.values(DayOfWeek)
+    const weeklySchedule = result.data.slots.sort((a, b) =>
+      days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek) || a.startTime.localeCompare(b.startTime))
+    saveMockUser({ ...user, weeklySchedule })
+    return HttpResponse.json(weeklySchedule)
+  }),
+
   http.get('/api/appointments/my-patient', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'patient') return HttpResponse.json({ message: 'Acces restricționat pacienților.' }, { status: 403 })
-    return HttpResponse.json(user.id === 'user-patient-1' ? mockAppointments() : [])
+    return HttpResponse.json(activeAppointments.filter(({ patientId }) => patientId === user.id))
   }),
   http.get('/api/appointments/my-doctor', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
     const patient = { firstName: 'Sarah', lastName: 'Connor' }
-    return HttpResponse.json(user.id === 'user-doctor-1' ? mockAppointments().map((appointment) => ({ ...appointment, patient })) : [])
+    return HttpResponse.json(user.id === 'user-doctor-1'
+      ? activeAppointments.filter(({ id }) => id.startsWith('demo-')).map((appointment) => ({ ...appointment, patient }))
+      : [])
   }),
   http.post('/api/appointments/:id/video-token', ({ request }) => {
     if (!getSignedInMockUser(request)) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
@@ -156,17 +312,116 @@ export const handlers = [
     ])
   }),
 
-  // Mock Doctor Search (Team Matia)
-  http.get('/api/doctors/search', () => {
+  // Mock Doctor Search (Team Matia / Tatar)
+  http.get('/api/doctors/search', ({ request }) => {
+    const url = new URL(request.url)
+    const query = (url.searchParams.get('query') || '').toLowerCase().trim()
+    const specialtyId = (url.searchParams.get('specialtyId') || '').trim()
+    const city = (url.searchParams.get('city') || '').toLowerCase().trim()
+
+    let filtered = [...MOCK_DOCTORS]
+
+    if (query) {
+      filtered = filtered.filter((doc) => {
+        const fullName = `${doc.user.firstName} ${doc.user.lastName}`.toLowerCase()
+        const clinic = (doc.clinicName || '').toLowerCase()
+        return fullName.includes(query) || clinic.includes(query)
+      })
+    }
+
+    if (specialtyId) {
+      filtered = filtered.filter((doc) =>
+        doc.specialties.some(
+          (s) => s.specialty.id === specialtyId || s.specialty.name.toLowerCase() === specialtyId.toLowerCase()
+        )
+      )
+    }
+
+    if (city) {
+      filtered = filtered.filter((doc) => doc.city.toLowerCase().includes(city))
+    }
+
     return HttpResponse.json({
-      data: [MOCK_DOCTOR],
-      meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
+      data: filtered,
+      meta: { total: filtered.length, page: 1, limit: 10, totalPages: Math.ceil(filtered.length / 10) || 1 },
     })
   }),
 
   http.get('/api/doctors/:id', ({ params }) => {
-    if (params.id === MOCK_DOCTOR.id) return HttpResponse.json(MOCK_DOCTOR)
+    const found = MOCK_DOCTORS.find((d) => d.id === params.id)
+    if (found) return HttpResponse.json(found)
     return HttpResponse.json({ message: 'Profilul medicului nu a fost găsit.' }, { status: 404 })
+  }),
+
+  // Patient Appointments API (Sprint 3)
+  http.post('/api/appointments', async ({ request }) => {
+    const user = getSignedInMockUser(request)
+    const body = (await request.json()) as {
+      doctorId: string
+      specialtyId: string
+      type: 'ONLINE' | 'IN_PERSON'
+      startTime: string
+    }
+
+    const doctor = MOCK_DOCTORS.find((d) => d.id === body.doctorId) || MOCK_DOCTORS[0]
+    const specialty =
+      doctor.specialties.find((s) => s.specialty.id === body.specialtyId)?.specialty ||
+      doctor.specialties[0]?.specialty || { id: body.specialtyId, name: 'Consultație' }
+    const consultType = doctor.consultationTypes.find((t) => t.type === body.type)
+    const duration = consultType?.durationMinutes || 30
+    const price = consultType ? Number(consultType.price) : Number(doctor.consultationFee)
+    const start = new Date(body.startTime)
+    const end = new Date(start.getTime() + duration * 60 * 1000)
+
+    const newAppointment: MockAppointmentRecord = {
+      id: `app-${Date.now()}`,
+      patientId: user?.id ?? 'user-patient-1',
+      doctorId: doctor.id,
+      specialtyId: specialty.id,
+      type: body.type,
+      status: 'PENDING',
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      price,
+      videoRoomUrl:
+        body.type === 'ONLINE' ? `https://medconnect.daily.co/medconnect-${doctor.id}-${Date.now()}` : undefined,
+      doctor,
+      specialty,
+    }
+
+    activeAppointments = [newAppointment, ...activeAppointments]
+    return HttpResponse.json(newAppointment, { status: 201 })
+  }),
+
+  http.patch('/api/appointments/:id/cancel', async ({ params, request }) => {
+    const appointment = activeAppointments.find((a) => a.id === params.id)
+    if (!appointment) {
+      return HttpResponse.json({ message: 'Programarea nu a fost găsită.' }, { status: 404 })
+    }
+
+    const body = (await request.json().catch(() => ({}))) as { reason?: string }
+    appointment.status = 'CANCELLED'
+    if (body.reason) {
+      appointment.cancellationReason = body.reason
+    }
+
+    return HttpResponse.json(appointment)
+  }),
+
+  http.patch('/api/appointments/:id/reschedule', async ({ params, request }) => {
+    const appointment = activeAppointments.find((a) => a.id === params.id)
+    if (!appointment) {
+      return HttpResponse.json({ message: 'Programarea nu a fost găsită.' }, { status: 404 })
+    }
+
+    const body = (await request.json()) as { startTime: string }
+    const newStart = new Date(body.startTime)
+    const durationMs = new Date(appointment.endTime).getTime() - new Date(appointment.startTime).getTime()
+    appointment.startTime = newStart.toISOString()
+    appointment.endTime = new Date(newStart.getTime() + durationMs).toISOString()
+    appointment.status = 'PENDING'
+
+    return HttpResponse.json(appointment)
   }),
 
   // Mock Auth Me (Team Matia)

@@ -113,7 +113,7 @@ paths:
     get:
       tags: [Doctors]
       summary: Weekly working schedule of the logged in doctor (task #97)
-      description: Sorted Monday to Sunday, then by start time. Empty list when no schedule is set. Legacy break rows (`isBreak: true`) are not returned.
+      description: 'Sorted Monday to Sunday, then by start time. Empty list when no schedule is set. Legacy break rows (isBreak: true) are not returned.'
       responses:
         '200':
           description: Working intervals
@@ -205,8 +205,7 @@ paths:
     get:
       tags: [Doctors]
       summary: Free and busy slots of a doctor
-      x-status: planned
-      description: Uses the weekly schedule and the existing appointments (task #21).
+      description: Built from the weekly schedule (breaks are skipped) and the existing appointments. Past slots are not returned. Range is at most 31 days.
       security: []
       parameters:
         - { $ref: '#/components/parameters/Id' }
@@ -221,6 +220,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  doctorId: { type: string, format: uuid }
+                  type: { $ref: '#/components/schemas/ConsultationType' }
+                  durationMinutes: { type: integer, example: 20 }
                   slots:
                     type: array
                     items: { $ref: '#/components/schemas/Slot' }
@@ -268,6 +270,54 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Appointment' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/appointments/{id}/cancel:
+    patch:
+      tags: [Appointments]
+      summary: Cancel an own appointment (patient)
+      description: Only a pending or confirmed appointment that did not start yet. Reminders are not sent after this.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500, example: I cannot come }
+      responses:
+        '200':
+          description: Appointment cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/appointments/{id}/reschedule:
+    patch:
+      tags: [Appointments]
+      summary: Move an own appointment to another time (patient)
+      description: The length stays the same and the status goes back to PENDING, so the doctor confirms the new time. A time that overlaps another appointment returns 409.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startTime]
+              properties:
+                startTime: { type: string, format: date-time, example: '2026-11-18T08:00:00.000Z' }
+      responses:
+        '200':
+          description: Appointment moved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/appointments/{id}/confirm:
     patch:
       tags: [Appointments]

@@ -4,11 +4,11 @@ import { fetchApi } from '@/services/api';
 
 export interface AppointmentVideoDetails {
   id: string;
-  status: AppointmentStatus;
-  type: ConsultationType;
+  status: `${AppointmentStatus}`;
+  type: `${ConsultationType}`;
   startTime: string;
   endTime: string;
-  videoRoomUrl: string | null;
+  videoRoomUrl?: string | null;
 }
 
 export function videoAvailability(appointment: AppointmentVideoDetails, now: number) {
@@ -20,7 +20,7 @@ export function videoAvailability(appointment: AppointmentVideoDetails, now: num
   if (appointment.status === AppointmentStatus.PENDING) return 'pending';
   if (appointment.status !== AppointmentStatus.CONFIRMED) return 'closed';
   if (now < start) return 'early';
-  return getAppointmentVideoRoomName(appointment.videoRoomUrl) ? 'available' : 'missing-room';
+  return getAppointmentVideoRoomName(appointment.videoRoomUrl ?? null) ? 'available' : 'missing-room';
 }
 
 export async function getAppointmentVideoToken(id: string, token: string | null) {

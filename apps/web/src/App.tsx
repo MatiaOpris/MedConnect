@@ -12,13 +12,16 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
-import { PatientAppointmentsPage } from './features/appointments/PatientAppointmentsPage';
+import { AppointmentVideoPage } from './features/appointments/AppointmentVideoPage';
 import { DoctorSchedulePage } from './features/appointments/DoctorSchedulePage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
+import { DoctorSearchPage } from './features/doctors/DoctorSearchPage';
+import { AppointmentsPage } from './features/appointments/AppointmentsPage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoleViewPage } from './features/dashboard/RoleViewPage';
+import { WeeklySchedulePage } from './features/schedule/WeeklySchedulePage';
 
 function HomePage() {
   return (
@@ -130,7 +133,8 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
 
             {/* Patient routes */}
-            <Route path="/appointments" element={<PatientAppointmentsPage />} />
+            <Route path="/appointments" element={<AppointmentsPage />} />
+            <Route path="/appointments/:id/video" element={<AppointmentVideoPage />} />
             <Route
               path="/records"
               element={
@@ -164,7 +168,8 @@ export function App() {
                 />
               }
             />
-            <Route path="/schedule" element={<DoctorSchedulePage />} />
+            <Route path="/schedule" element={<WeeklySchedulePage />} />
+            <Route path="/schedule/appointments" element={<DoctorSchedulePage />} />
             <Route
               path="/consultations"
               element={
@@ -209,17 +214,9 @@ export function App() {
               }
             />
 
-            {/* Other modules (Matia placeholders) */}
+            {/* Other modules */}
             <Route path="/doctors/:id" element={<DoctorProfilePage />} />
-            <Route
-              path="/search"
-              element={
-                <PlaceholderPage
-                  title="Căutare Medici"
-                  description="Ecranul de căutare conform Issue #12 & #13 (filtrare după specialitate, nume sau oraș)."
-                />
-              }
-            />
+            <Route path="/search" element={<DoctorSearchPage />} />
             <Route
               path="/ai-triage"
               element={
