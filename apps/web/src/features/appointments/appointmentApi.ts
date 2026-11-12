@@ -52,7 +52,7 @@ let localFallbackAppointments: AppointmentItem[] = [
     startTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     endTime: new Date(Date.now() + 24 * 60 * 60 * 1000 + 20 * 60 * 1000).toISOString(),
     price: 180,
-    videoRoomUrl: 'https://medconnect.daily.co/medconnect-doc-1-room',
+    videoRoomUrl: 'https://ubb-medconnect.daily.co/medconnect-demo',
     doctor: FALLBACK_DOCTORS[0],
     specialty: { id: 'spec-1', name: 'Cardiologie' },
   },
@@ -104,7 +104,7 @@ export async function createAppointment(payload: CreateAppointmentPayload): Prom
       startTime: start.toISOString(),
       endTime: end.toISOString(),
       price,
-      videoRoomUrl: payload.type === 'ONLINE' ? `https://medconnect.daily.co/medconnect-${doc.id}-${Date.now()}` : undefined,
+      videoRoomUrl: payload.type === 'ONLINE' ? 'https://ubb-medconnect.daily.co/medconnect-demo' : undefined,
       doctor: doc,
       specialty: spec,
     };
