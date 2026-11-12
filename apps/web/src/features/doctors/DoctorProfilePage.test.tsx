@@ -38,9 +38,11 @@ describe('Doctor profile', () => {
     expect(screen.getByText('CardioMed Center · București')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Specialități' })).getByText('Cardiologie')).toBeInTheDocument();
     expect(screen.getByText('12 ani de experiență')).toBeInTheDocument();
-    expect(screen.getByText('Online').parentElement).toHaveTextContent('20 min · 180 lei');
-    expect(screen.getByText('La cabinet').parentElement).toHaveTextContent('30 min · 250 lei');
-    expect(screen.getByRole('button', { name: 'Alege un interval' })).toBeDisabled();
+    const consultationsHeading = screen.getByRole('heading', { name: 'Consultații' });
+    const consultationsCard = consultationsHeading.closest('div')!;
+    expect(within(consultationsCard).getByText('Online').parentElement).toHaveTextContent('20 min · 180 lei');
+    expect(within(consultationsCard).getByText('La cabinet').parentElement).toHaveTextContent('30 min · 250 lei');
+    expect(screen.getByRole('button', { name: 'Alege un interval' })).toBeEnabled();
     expect(screen.getByRole('link', { name: 'Înapoi la rezultate' })).toHaveAttribute('href', '/search');
   });
 

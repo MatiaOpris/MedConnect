@@ -13,6 +13,8 @@ import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
+import { DoctorSearchPage } from './features/doctors/DoctorSearchPage';
+import { AppointmentsPage } from './features/appointments/AppointmentsPage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -128,17 +130,7 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
 
             {/* Patient routes */}
-            <Route
-              path="/appointments"
-              element={
-                <RoleViewPage
-                  title="My Appointments"
-                  subtitle="Schedule and view past or upcoming medical consultations"
-                  role="patient"
-                  actionLabel="Book Appointment"
-                />
-              }
-            />
+            <Route path="/appointments" element={<AppointmentsPage />} />
             <Route
               path="/records"
               element={
@@ -226,17 +218,9 @@ export function App() {
               }
             />
 
-            {/* Other modules (Matia placeholders) */}
+            {/* Other modules */}
             <Route path="/doctors/:id" element={<DoctorProfilePage />} />
-            <Route
-              path="/search"
-              element={
-                <PlaceholderPage
-                  title="Căutare Medici"
-                  description="Ecranul de căutare conform Issue #12 & #13 (filtrare după specialitate, nume sau oraș)."
-                />
-              }
-            />
+            <Route path="/search" element={<DoctorSearchPage />} />
             <Route
               path="/ai-triage"
               element={

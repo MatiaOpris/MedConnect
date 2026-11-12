@@ -45,6 +45,28 @@ export class AppointmentsController {
     return this.appointmentsService.getPatientAppointments(patientId);
   }
 
+  @Patch(':id/cancel')
+  @Roles(UserRole.PATIENT)
+  @ApiOperation({ summary: 'Anulare programare de către pacient' })
+  async cancel(
+    @Param('id') id: string,
+    @CurrentUser('id') patientId: string,
+    @Body('reason') reason?: string,
+  ) {
+    return this.appointmentsService.cancelAppointment(id, patientId, reason);
+  }
+
+  @Patch(':id/reschedule')
+  @Roles(UserRole.PATIENT)
+  @ApiOperation({ summary: 'Reprogramare consultație de către pacient' })
+  async reschedule(
+    @Param('id') id: string,
+    @CurrentUser('id') patientId: string,
+    @Body('startTime') startTime: string,
+  ) {
+    return this.appointmentsService.rescheduleAppointment(id, patientId, startTime);
+  }
+
   @Get('my-doctor')
   @Roles(UserRole.DOCTOR)
   @ApiOperation({ summary: 'Agenda programărilor medicului conectat' })

@@ -1,0 +1,470 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  Video,
+  Building2,
+  CalendarDays,
+  CalendarX,
+  RefreshCw,
+  Plus,
+  AlertTriangle,
+  FileText,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/Input';
+import { ErrorMessage } from '@/components/ui/error-message';
+import {
+  getPatientAppointments,
+  cancelAppointment,
+  type AppointmentItem,
+} from './appointmentApi';
+import { AppointmentCalendar } from './components/AppointmentCalendar';
+
+export function AppointmentsPage() {
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
+
+  // Cancel dialog state
+  const [appointmentToCancel, setAppointmentToCancel] = useState<AppointmentItem | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  // Reschedule dialog state
+  const [appointmentToReschedule, setAppointmentToReschedule] = useState<AppointmentItem | null>(null);
+
+  const {
+    data: appointments = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['patient-appointments'],
+    queryFn: getPatientAppointments,
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) => cancelAppointment(id, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['patient-appointments'] });
+      setAppointmentToCancel(null);
+      setCancelReason('');
+    },
+  });
+
+  const now = new Date();
+
+  // Split appointments
+  const upcomingAppointments = appointments.filter((app) => {
+    const isFuture = new Date(app.startTime) >= now || app.status === 'PENDING' || app.status === 'CONFIRMED';
+    return isFuture && app.status !== 'CANCELLED' && app.status !== 'REJECTED' && app.status !== 'COMPLETED';
+  });
+
+  const pastAppointments = appointments.filter((app) => {
+    const isPast = new Date(app.startTime) < now;
+    return isPast || app.status === 'CANCELLED' || app.status === 'REJECTED' || app.status === 'COMPLETED';
+  });
+
+  const currentList = activeTab === 'upcoming' ? upcomingAppointments : pastAppointments;
+
+  const formatDate = (isoStr: string) => {
+    return new Date(isoStr).toLocaleDateString('ro-RO', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  };
+
+  const formatTime = (startIso: string, endIso: string) => {
+    const start = new Date(startIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
+    const end = new Date(endIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
+    return `${start} - ${end}`;
+  };
+
+  return (
+    <div className="py-8 sm:py-10 space-y-8 max-w-5xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
+            Programările Mele
+          </h1>
+          <p className="text-muted-foreground text-base mt-1">
+            Gestionează consultațiile viitoare, reprogramează sau anulează dacă intervine o urgență.
+          </p>
+        </div>
+
+        <Link to="/search">
+          <Button className="gap-2 bg-primary text-primary-foreground shrink-0">
+            <Plus className="h-4 w-4" />
+            Programare nouă
+          </Button>
+        </Link>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b border-border gap-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('upcoming')}
+          className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 ${
+            activeTab === 'upcoming'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <CalendarDays className="h-4 w-4" />
+          Programări Viitoare
+          <Badge variant="secondary" className="ml-1 text-xs">
+            {upcomingAppointments.length}
+          </Badge>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('past')}
+          className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 ${
+            activeTab === 'past'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Clock className="h-4 w-4" />
+          Istoric & Anulate
+          <Badge variant="secondary" className="ml-1 text-xs">
+            {pastAppointments.length}
+          </Badge>
+        </button>
+      </div>
+
+      {/* Loading state */}
+      {isLoading && (
+        <div role="status" className="space-y-4">
+          <p className="sr-only">Se încarcă programările...</p>
+          {[1, 2].map((n) => (
+            <Card key={n} className="animate-pulse p-6">
+              <div className="h-6 w-48 bg-muted rounded mb-2" />
+              <div className="h-4 w-64 bg-muted rounded" />
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Error state */}
+      {isError && (
+        <Card className="border-red-200 bg-red-50/50 p-6 space-y-3">
+          <ErrorMessage>Nu am putut prelua programările. Verificați conexiunea la rețea.</ErrorMessage>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Reîncearcă
+          </Button>
+        </Card>
+      )}
+
+      {/* Empty state */}
+      {!isLoading && !isError && currentList.length === 0 && (
+        <Card className="text-center py-12 px-6 border-dashed">
+          <CardContent className="space-y-4 max-w-md mx-auto">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Calendar className="h-7 w-7" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-foreground">
+                {activeTab === 'upcoming'
+                  ? 'Nu ai nicio programare viitoare'
+                  : 'Nu ai consultații în istoric'}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {activeTab === 'upcoming'
+                  ? 'Găsește un medic specialist disponibil și programează o consultație online sau la cabinet.'
+                  : 'Toate consultațiile finalizate sau anulate vor apărea aici.'}
+              </p>
+            </div>
+            {activeTab === 'upcoming' && (
+              <Link to="/search">
+                <Button className="gap-2">
+                  <Plus className="h-4 w-4" />
+                  Caută un medic
+                </Button>
+              </Link>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Appointment Cards List */}
+      {!isLoading && !isError && currentList.length > 0 && (
+        <div className="space-y-4" role="feed" aria-label="Lista programărilor">
+          {currentList.map((app) => {
+            const isOnline = app.type === 'ONLINE';
+            const isConfirmed = app.status === 'CONFIRMED';
+            const isCancelled = app.status === 'CANCELLED';
+            const isPending = app.status === 'PENDING';
+
+            return (
+              <Card
+                key={app.id}
+                role="article"
+                aria-label={`Programare cu Dr. ${app.doctor?.user?.firstName || ''} ${app.doctor?.user?.lastName || ''}`}
+                className="overflow-hidden transition-all hover:shadow-md border"
+              >
+                <CardContent className="p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    {/* Doctor and specialty */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold text-foreground">
+                          Dr. {app.doctor?.user?.firstName} {app.doctor?.user?.lastName}
+                        </h3>
+                        <Badge variant="secondary" className="text-xs">
+                          {app.specialty?.name || 'Consultație'}
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                          <Calendar className="h-4 w-4 text-primary" />
+                          {formatDate(app.startTime)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-foreground">
+                          <Clock className="h-4 w-4 text-primary" />
+                          {formatTime(app.startTime, app.endTime)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          {isOnline ? (
+                            <>
+                              <Video className="h-4 w-4 text-emerald-600" />
+                              <span className="text-emerald-700 font-medium">Videoconsultație Online</span>
+                            </>
+                          ) : (
+                            <>
+                              <Building2 className="h-4 w-4 text-muted-foreground" />
+                              <span>{app.doctor?.clinicName}, {app.doctor?.city}</span>
+                            </>
+                          )}
+                        </span>
+
+                        <span>Tarif: {Number(app.price)} lei</span>
+                      </div>
+                    </div>
+
+                    {/* Status Badge */}
+                    <div className="shrink-0 flex items-center sm:flex-col sm:items-end gap-2">
+                      {isConfirmed && (
+                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300">
+                          Confirmată
+                        </Badge>
+                      )}
+                      {isPending && (
+                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300">
+                          În așteptare
+                        </Badge>
+                      )}
+                      {isCancelled && (
+                        <Badge variant="outline" className="bg-red-50 text-red-800 border-red-300">
+                          Anulată
+                        </Badge>
+                      )}
+                      {app.status === 'COMPLETED' && (
+                        <Badge className="bg-blue-100 text-blue-800 border-blue-300">
+                          Finalizată
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Cancellation Reason if present */}
+                  {isCancelled && app.cancellationReason && (
+                    <div className="text-xs text-red-600 bg-red-50/60 p-2.5 rounded border border-red-200">
+                      <strong>Motiv anulare:</strong> {app.cancellationReason}
+                    </div>
+                  )}
+
+                  {/* Consultation Notes if present */}
+                  {app.consultationNote && (
+                    <div className="text-sm bg-muted/40 p-3 rounded-lg border space-y-1">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs uppercase tracking-wider">
+                        <FileText className="h-3.5 w-3.5 text-primary" />
+                        Recomandări medicale:
+                      </div>
+                      <p className="text-foreground text-sm">{app.consultationNote.recommendations}</p>
+                      {app.consultationNote.diagnosis && (
+                        <p className="text-xs text-muted-foreground">
+                          Diagnostic: {app.consultationNote.diagnosis}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Actions for upcoming appointments */}
+                  {activeTab === 'upcoming' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t">
+                      <div>
+                        {isOnline && isConfirmed && app.videoRoomUrl && (
+                          <a
+                            href={app.videoRoomUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+                              <Video className="h-4 w-4" />
+                              Intră în apel video
+                            </Button>
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => setAppointmentToReschedule(app)}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Reprogramează
+                        </Button>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50"
+                          onClick={() => setAppointmentToCancel(app)}
+                        >
+                          <CalendarX className="h-3.5 w-3.5" />
+                          Anulează
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Cancel Confirmation Modal */}
+      {appointmentToCancel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in"
+        >
+          <Card className="w-full max-w-md shadow-xl border">
+            <CardContent className="p-6 space-y-4">
+              <div className="flex items-center gap-3 text-red-600">
+                <div className="p-2 bg-red-100 rounded-full">
+                  <AlertTriangle className="h-6 w-6" />
+                </div>
+                <h3 id="cancel-modal-title" className="text-lg font-bold text-foreground">
+                  Anulare Programare
+                </h3>
+              </div>
+
+              <p className="text-sm text-muted-foreground">
+                Sunteți sigur că doriți să anulați consultația cu Dr.{' '}
+                <strong className="text-foreground">
+                  {appointmentToCancel.doctor?.user?.firstName} {appointmentToCancel.doctor?.user?.lastName}
+                </strong>{' '}
+                din data de {formatDate(appointmentToCancel.startTime)}?
+              </p>
+
+              <div>
+                <label htmlFor="cancel-reason-input" className="block text-xs font-medium text-foreground mb-1">
+                  Motivul anulării (opțional):
+                </label>
+                <Input
+                  id="cancel-reason-input"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="ex: Urgență personală sau schimbare program"
+                />
+              </div>
+
+              {cancelMutation.isError && (
+                <ErrorMessage>Nu am putut anula programarea. Încercați din nou.</ErrorMessage>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setAppointmentToCancel(null);
+                    setCancelReason('');
+                  }}
+                  disabled={cancelMutation.isPending}
+                >
+                  Păstrează programarea
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => cancelMutation.mutate({ id: appointmentToCancel.id, reason: cancelReason })}
+                  disabled={cancelMutation.isPending}
+                >
+                  {cancelMutation.isPending ? 'Se anulează...' : 'Confirmă anularea'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Reschedule Modal */}
+      {appointmentToReschedule && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reschedule-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto animate-in fade-in"
+        >
+          <Card className="w-full max-w-2xl shadow-xl border my-8">
+            <CardContent className="p-6 space-y-4">
+              <div className="flex items-center justify-between border-b pb-3">
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="h-5 w-5 text-primary" />
+                  <h3 id="reschedule-modal-title" className="text-lg font-bold text-foreground">
+                    Reprogramare Consultație
+                  </h3>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setAppointmentToReschedule(null)}
+                >
+                  ✕
+                </Button>
+              </div>
+
+              <p className="text-sm text-muted-foreground">
+                Alegeți un nou interval orar disponibil pentru consultația cu Dr.{' '}
+                <strong>
+                  {appointmentToReschedule.doctor?.user?.firstName}{' '}
+                  {appointmentToReschedule.doctor?.user?.lastName}
+                </strong>.
+              </p>
+
+              <AppointmentCalendar
+                doctor={appointmentToReschedule.doctor}
+                initialType={appointmentToReschedule.type}
+                initialSpecialtyId={appointmentToReschedule.specialtyId}
+                reschedulingAppointmentId={appointmentToReschedule.id}
+                onSuccess={() => {
+                  setAppointmentToReschedule(null);
+                }}
+              />
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
