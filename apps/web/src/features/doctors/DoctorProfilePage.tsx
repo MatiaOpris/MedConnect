@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { ApiError } from '@/services/api';
 import { getDoctorProfile, type DoctorProfileDetails } from './doctorProfileApi';
+import { AppointmentCalendar } from '../appointments/components/AppointmentCalendar';
 
 const consultationLabels = { ONLINE: 'Online', IN_PERSON: 'La cabinet' };
 const priceFormat = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 2 });
@@ -60,13 +61,36 @@ function DoctorDetails({ doctor }: { doctor: DoctorProfileDetails }) {
             <p className="text-sm text-muted-foreground">Medicul nu are tipuri de consultație configurate.</p>
           )}
           <div className="space-y-2 border-t pt-3">
-            <Button disabled aria-describedby="booking-unavailable" className="bg-foreground text-background">
+            <Button
+              disabled={!hasConsultations}
+              onClick={() => {
+                const el = document.getElementById('booking-calendar-section');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+            >
               Alege un interval
             </Button>
-            <p id="booking-unavailable" className="text-xs text-muted-foreground">Programarea online nu este încă disponibilă.</p>
           </div>
         </CardContent>
       </Card>
+
+      {hasConsultations && (
+        <section
+          id="booking-calendar-section"
+          className="col-span-full border-t pt-8 space-y-4"
+          aria-labelledby="booking-heading"
+        >
+          <h2 id="booking-heading" className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            Calendar & Disponibilitate Consultații
+          </h2>
+          <Card>
+            <CardContent className="p-5 sm:p-6">
+              <AppointmentCalendar doctor={doctor} />
+            </CardContent>
+          </Card>
+        </section>
+      )}
     </div>
   );
 }
