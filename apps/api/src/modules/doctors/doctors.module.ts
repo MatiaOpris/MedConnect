@@ -14,14 +14,13 @@ import { WeeklyScheduleController } from './weekly-schedule.controller';
 import { WeeklyScheduleService } from './weekly-schedule.service';
 
 @Module({
-  controllers: [DoctorsController, AvailabilityController, ConsultationTypesController, WeeklyScheduleController],
-  providers: [DoctorsService, AvailabilityService, ConsultationTypesService, WeeklyScheduleService],
   controllers: [
     DoctorProfileController,
     DoctorsController,
     DoctorSpecialtiesController,
     ConsultationTypesController,
     WeeklyScheduleController,
+    AvailabilityController,
   ],
   providers: [
     DoctorsService,
@@ -29,6 +28,7 @@ import { WeeklyScheduleService } from './weekly-schedule.service';
     DoctorSpecialtiesService,
     ConsultationTypesService,
     WeeklyScheduleService,
+    AvailabilityService,
   ],
   exports: [DoctorsService],
 })
