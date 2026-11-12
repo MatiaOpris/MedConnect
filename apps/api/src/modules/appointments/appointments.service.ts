@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { AppointmentStatus, ConsultationType, DoctorApprovalStatus, DayOfWeek } from '@prisma/client';
+import { AppointmentStatus, ConsultationType, DoctorApprovalStatus } from '@prisma/client';
 import { CreateAppointmentInput, ConsultationNoteInput } from '@medconnect/shared';
 import { VideoService } from '../video/video.service';
 

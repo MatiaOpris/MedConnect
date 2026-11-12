@@ -58,7 +58,17 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many login attempts from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          headers:
+            Retry-After:
+              description: Seconds until a new attempt is allowed
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/auth/logout:
     post:
       tags: [Auth]
@@ -99,6 +109,60 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Specialty' }
+  /api/doctors/me/weekly-schedule:
+    get:
+      tags: [Doctors]
+      summary: Weekly working schedule of the logged in doctor (task #97)
+      description: Sorted Monday to Sunday, then by start time. Empty list when no schedule is set. Legacy break rows (`isBreak: true`) are not returned.
+      responses:
+        '200':
+          description: Working intervals
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WeeklyScheduleSlot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Doctors]
+      summary: Replace the whole weekly schedule (atomic)
+      description: |
+        Times are local (Europe/Bucharest), `HH:mm`, minutes multiple of 5.
+        End must be strictly after start, intervals of the same day must not overlap (adjacent ones are fine),
+        `isBreak: true` is rejected. `slots: []` clears the schedule. Existing appointments are not affected.
+        Concurrent replacements for the same doctor are serialized. Validation messages are prefixed with the
+        offending field path, e.g. `slots.1.endTime: ...`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slots]
+              properties:
+                slots:
+                  type: array
+                  items:
+                    type: object
+                    required: [dayOfWeek, startTime, endTime]
+                    properties:
+                      dayOfWeek: { $ref: '#/components/schemas/DayOfWeek' }
+                      startTime: { type: string, example: '08:00' }
+                      endTime: { type: string, example: '12:00' }
+      responses:
+        '200':
+          description: The saved schedule, sorted
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WeeklyScheduleSlot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/doctors/search:
     get:
       tags: [Doctors]
@@ -307,6 +371,11 @@ components:
       schema: { type: string, format: uuid }
       example: 3f2b8c1e-6a4d-4e0a-9b57-0c1d2e3f4a5b
   responses:
+    BadRequest:
+      description: Invalid input (e.g. malformed email or missing fields)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
       description: Not logged in
       content:
@@ -335,6 +404,16 @@ components:
         timestamp: { type: string, format: date-time }
         message: { type: string, example: The selected slot overlaps with another appointment of the doctor. }
     UserRole: { type: string, enum: [PATIENT, DOCTOR, ADMIN] }
+    DayOfWeek: { type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] }
+    WeeklyScheduleSlot:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        doctorId: { type: string, format: uuid }
+        dayOfWeek: { $ref: '#/components/schemas/DayOfWeek' }
+        startTime: { type: string, example: '08:00' }
+        endTime: { type: string, example: '12:00' }
+        isBreak: { type: boolean, example: false }
     DoctorApprovalStatus: { type: string, enum: [PENDING, APPROVED, SUSPENDED] }
     ConsultationType: { type: string, enum: [IN_PERSON, ONLINE] }
     AppointmentStatus: { type: string, enum: [PENDING, CONFIRMED, REJECTED, CANCELLED, COMPLETED] }
@@ -359,7 +438,7 @@ components:
       required: [email, password]
       properties:
         email: { type: string, format: email, example: pacient@medconnect.local }
-        password: { type: string, minLength: 8, example: Parola123! }
+        password: { type: string, minLength: 1, example: Parola123! }
     RegisterPatient:
       type: object
       required: [email, password, firstName, lastName, gdprConsent]

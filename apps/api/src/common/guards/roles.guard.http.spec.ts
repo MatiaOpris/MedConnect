@@ -11,6 +11,8 @@ import { AdminController } from '../../modules/admin/admin.controller';
 import { AdminService } from '../../modules/admin/admin.service';
 import { DoctorsController } from '../../modules/doctors/doctors.controller';
 import { DoctorsService } from '../../modules/doctors/doctors.service';
+import { WeeklyScheduleController } from '../../modules/doctors/weekly-schedule.controller';
+import { WeeklyScheduleService } from '../../modules/doctors/weekly-schedule.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { HttpExceptionFilter } from '../filters/http-exception.filter';
 
@@ -41,15 +43,19 @@ describe('Acces pe roluri (HTTP)', () => {
   const doctorsService = {
     searchDoctors: jest.fn().mockResolvedValue([]),
     getDoctorProfile: jest.fn().mockResolvedValue({}),
-    updateSchedule: jest.fn().mockResolvedValue({ ok: true }),
+  };
+  const weeklyScheduleService = {
+    get: jest.fn().mockResolvedValue([]),
+    replace: jest.fn().mockResolvedValue([]),
   };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      controllers: [AdminController, DoctorsController],
+      controllers: [AdminController, DoctorsController, WeeklyScheduleController],
       providers: [
         { provide: AdminService, useValue: adminService },
         { provide: DoctorsService, useValue: doctorsService },
+        { provide: WeeklyScheduleService, useValue: weeklyScheduleService },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -117,14 +123,14 @@ describe('Acces pe roluri (HTTP)', () => {
   });
 
   describe('endpointuri de medic', () => {
-    it('pacientul primește 403 pe PUT /api/doctors/schedule', async () => {
+    it('pacientul primește 403 pe PUT /api/doctors/me/weekly-schedule', async () => {
       const res = await request(app.getHttpServer())
-        .put('/api/doctors/schedule')
+        .put('/api/doctors/me/weekly-schedule')
         .set('x-test-role', UserRole.PATIENT)
-        .send({});
+        .send({ slots: [] });
 
       expect(res.status).toBe(403);
-      expect(doctorsService.updateSchedule).not.toHaveBeenCalled();
+      expect(weeklyScheduleService.replace).not.toHaveBeenCalled();
     });
 
     it('endpointul public de căutare nu cere rol', async () => {
