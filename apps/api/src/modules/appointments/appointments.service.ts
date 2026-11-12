@@ -9,12 +9,14 @@ import { PrismaService } from '../../database/prisma.service';
 import { AppointmentStatus, ConsultationType, DoctorApprovalStatus } from '@prisma/client';
 import { CreateAppointmentInput, ConsultationNoteInput } from '@medconnect/shared';
 import { VideoService } from '../video/video.service';
+import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
 
 @Injectable()
 export class AppointmentsService {
   constructor(
     private prisma: PrismaService,
     private videoService: VideoService,
+    private notifications: AppointmentNotificationsService,
   ) {}
 
   async createAppointment(patientUserId: string, data: CreateAppointmentInput) {
@@ -85,10 +87,13 @@ export class AppointmentsService {
 
   async confirmAppointment(appointmentId: string, doctorUserId: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
-    return this.prisma.appointment.update({
+    const confirmed = await this.prisma.appointment.update({
       where: { id: appointment.id },
       data: { status: AppointmentStatus.CONFIRMED },
     });
+    // Confirmation email and reminders, this never throws
+    await this.notifications.notifyConfirmed(confirmed.id);
+    return confirmed;
   }
 
   async rejectAppointment(appointmentId: string, doctorUserId: string, reason?: string) {

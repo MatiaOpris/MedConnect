@@ -1,0 +1,144 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AppointmentStatus } from '@prisma/client';
+import PgBoss from 'pg-boss';
+import { PrismaService } from '../../database/prisma.service';
+import { EmailService } from './email.service';
+
+export const REMINDER_QUEUE = 'appointment-reminder';
+export const REMINDER_HOURS = [24, 1];
+
+export interface ReminderJobData {
+  appointmentId: string;
+  hoursLeft: number;
+}
+
+const CLINIC_TIME_ZONE = 'Europe/Bucharest';
+
+// Date and time shown in the emails, always in the clinic time zone (not the server one)
+export function formatDateTime(date: Date) {
+  return {
+    date: date.toLocaleDateString('en-GB', { timeZone: CLINIC_TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }),
+    time: date.toLocaleTimeString('en-GB', { timeZone: CLINIC_TIME_ZONE, hour: '2-digit', minute: '2-digit', hour12: false }),
+  };
+}
+
+// Sends the confirmation email and plans the reminders (24h and 1h before) with pg-boss.
+// Reminders are not deleted when an appointment is cancelled. Instead the job checks the
+// status again when it runs and does nothing if the appointment is not CONFIRMED anymore.
+@Injectable()
+export class AppointmentNotificationsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(AppointmentNotificationsService.name);
+  private boss?: PgBoss;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+    private readonly email: EmailService,
+  ) {}
+
+  async onModuleInit() {
+    // Off in tests, so unit and integration tests do not start workers
+    const enabled = this.config.get<string>('REMINDERS_ENABLED') ?? (process.env.NODE_ENV === 'test' ? 'false' : 'true');
+    const databaseUrl = this.config.get<string>('DATABASE_URL');
+    if (enabled === 'false' || !databaseUrl) {
+      this.logger.warn('Appointment reminders are disabled');
+      return;
+    }
+
+    try {
+      // pg-boss does not know the prisma "schema" parameter, it keeps its own tables in the "pgboss" schema
+      const url = new URL(databaseUrl);
+      url.searchParams.delete('schema');
+
+      const boss = new PgBoss(url.toString());
+      boss.on('error', (error) => this.logger.error(`pg-boss error: ${error.message}`));
+      await boss.start();
+      await boss.createQueue(REMINDER_QUEUE);
+      await boss.work<ReminderJobData>(REMINDER_QUEUE, async (jobs) => {
+        for (const job of jobs) await this.handleReminder(job.data);
+      });
+      this.boss = boss;
+    } catch (error) {
+      // The API should still work if the job queue cannot start, only the reminders are lost
+      this.logger.error(`Could not start the reminder queue: ${(error as Error).message}`);
+    }
+  }
+
+  async onModuleDestroy() {
+    await this.boss?.stop();
+  }
+
+  // Called after a doctor confirms an appointment. Never throws, a mail problem must not undo the confirmation.
+  async notifyConfirmed(appointmentId: string) {
+    try {
+      const appointment = await this.loadAppointment(appointmentId);
+      if (!appointment) return;
+
+      const { date, time } = formatDateTime(appointment.startTime);
+      await this.email.sendAppointmentConfirmation(appointment.patient.email, {
+        patientName: appointment.patient.firstName,
+        doctorName: `Dr. ${appointment.doctor.user.lastName}`,
+        date,
+        time,
+        type: appointment.type === 'ONLINE' ? 'online' : 'in person',
+        videoUrl: appointment.videoRoomUrl ?? undefined,
+      });
+    } catch (error) {
+      this.logger.error(`Confirmation email failed for appointment ${appointmentId}: ${(error as Error).message}`);
+    }
+
+    await this.scheduleReminders(appointmentId);
+  }
+
+  async scheduleReminders(appointmentId: string, now = new Date()) {
+    if (!this.boss) return;
+    try {
+      const appointment = await this.prisma.appointment.findUnique({ where: { id: appointmentId } });
+      if (!appointment) return;
+
+      for (const hoursLeft of REMINDER_HOURS) {
+        const sendAt = new Date(appointment.startTime.getTime() - hoursLeft * 60 * 60 * 1000);
+        if (sendAt.getTime() <= now.getTime()) continue; // too late for this reminder
+        await this.boss.send(
+          REMINDER_QUEUE,
+          { appointmentId, hoursLeft } satisfies ReminderJobData,
+          // same key = same job, so confirming twice does not create double reminders
+          { startAfter: sendAt, singletonKey: `${appointmentId}:${hoursLeft}` },
+        );
+      }
+    } catch (error) {
+      this.logger.error(`Could not schedule reminders for appointment ${appointmentId}: ${(error as Error).message}`);
+    }
+  }
+
+  // Runs when a reminder job is due. Returns true if an email was sent.
+  async handleReminder(data: ReminderJobData, now = new Date()): Promise<boolean> {
+    const appointment = await this.loadAppointment(data.appointmentId);
+    if (!appointment || appointment.status !== AppointmentStatus.CONFIRMED || appointment.startTime <= now) {
+      return false; // cancelled, rejected or already over
+    }
+
+    const { date, time } = formatDateTime(appointment.startTime);
+    // If this throws, pg-boss retries the job
+    await this.email.sendAppointmentReminder(appointment.patient.email, {
+      patientName: appointment.patient.firstName,
+      doctorName: `Dr. ${appointment.doctor.user.lastName}`,
+      hoursLeft: data.hoursLeft,
+      date,
+      time,
+      videoUrl: appointment.videoRoomUrl ?? undefined,
+    });
+    return true;
+  }
+
+  private loadAppointment(id: string) {
+    return this.prisma.appointment.findUnique({
+      where: { id },
+      include: {
+        patient: { select: { email: true, firstName: true } },
+        doctor: { include: { user: { select: { lastName: true } } } },
+      },
+    });
+  }
+}
