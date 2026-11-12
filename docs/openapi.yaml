@@ -113,7 +113,7 @@ paths:
     get:
       tags: [Doctors]
       summary: Weekly working schedule of the logged in doctor (task #97)
-      description: Sorted Monday to Sunday, then by start time. Empty list when no schedule is set. Legacy break rows (`isBreak: true`) are not returned.
+      description: 'Sorted Monday to Sunday, then by start time. Empty list when no schedule is set. Legacy break rows (isBreak: true) are not returned.'
       responses:
         '200':
           description: Working intervals
