@@ -12,6 +12,10 @@ export default tseslint.config(
       '**/coverage/**',
       '**/target/**',
       '**/*.d.ts',
+      // Rapoarte generate de Playwright
+      'playwright-report/**',
+      'test-results/**',
+      'blob-report/**',
       // Fișiere JS generate de compilator, urmărite din greșeală în git
       'apps/api/prisma/seed.js',
     ],
