@@ -198,3 +198,9 @@ export const createVideoTokenResponseSchema = z.object({
 export type CreateVideoRoomResponse = z.infer<typeof createVideoRoomResponseSchema>;
 export type CreateVideoTokenRequest = z.infer<typeof createVideoTokenRequestSchema>;
 export type CreateVideoTokenResponse = z.infer<typeof createVideoTokenResponseSchema>;
+
+export const doctorSpecialtyInputSchema = z.object({
+  specialtyId: z.string().trim().min(1, 'Specialty id is required'),
+});
+
+export type DoctorSpecialtyInput = z.infer<typeof doctorSpecialtyInputSchema>;
