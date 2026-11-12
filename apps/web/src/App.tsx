@@ -12,6 +12,7 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
+import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -226,6 +227,7 @@ export function App() {
             />
 
             {/* Other modules (Matia placeholders) */}
+            <Route path="/doctors/:id" element={<DoctorProfilePage />} />
             <Route
               path="/search"
               element={

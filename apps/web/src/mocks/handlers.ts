@@ -87,6 +87,21 @@ function contactProfile(user: MockUserRecord) {
   }
 }
 
+const MOCK_DOCTOR = {
+  id: 'doc-1',
+  clinicName: 'CardioMed Center',
+  city: 'București',
+  experienceYears: 12,
+  consultationFee: 250,
+  bio: 'Medic cardiolog cu experiență în evaluarea și monitorizarea afecțiunilor cardiovasculare.',
+  user: { firstName: 'Andrei', lastName: 'Popescu', email: 'dr.popescu@medconnect.local' },
+  specialties: [{ specialty: { id: 'spec-1', name: 'Cardiologie' } }],
+  consultationTypes: [
+    { type: 'ONLINE', durationMinutes: 20, price: 180 },
+    { type: 'IN_PERSON', durationMinutes: 30, price: 250 },
+  ],
+}
+
 export const handlers = [
   // Mock Specialties (Team Matia)
   http.get('/api/specialties', () => {
@@ -101,23 +116,14 @@ export const handlers = [
   // Mock Doctor Search (Team Matia)
   http.get('/api/doctors/search', () => {
     return HttpResponse.json({
-      data: [
-        {
-          id: 'doc-1',
-          clinicName: 'CardioMed Center',
-          city: 'București',
-          experienceYears: 12,
-          consultationFee: 250,
-          user: { firstName: 'Andrei', lastName: 'Popescu', email: 'dr.popescu@medconnect.local' },
-          specialties: [{ specialty: { id: 'spec-1', name: 'Cardiologie' } }],
-          consultationTypes: [
-            { type: 'IN_PERSON', durationMinutes: 30, price: 250 },
-            { type: 'ONLINE', durationMinutes: 20, price: 180 },
-          ],
-        },
-      ],
+      data: [MOCK_DOCTOR],
       meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
     })
+  }),
+
+  http.get('/api/doctors/:id', ({ params }) => {
+    if (params.id === MOCK_DOCTOR.id) return HttpResponse.json(MOCK_DOCTOR)
+    return HttpResponse.json({ message: 'Profilul medicului nu a fost găsit.' }, { status: 404 })
   }),
 
   // Mock Auth Me (Team Matia)
