@@ -64,7 +64,7 @@ describe('General Layout & Role-Based Navigation - Sprint 1 (Issue #78)', () => 
 
     const nav = screen.getByRole('navigation', { name: 'Main Navigation' })
     expect(nav).toHaveTextContent('Patients List')
-    expect(nav).toHaveTextContent('Daily Schedule')
+    expect(nav).toHaveTextContent('Program de lucru')
     expect(nav).toHaveTextContent('Consultations')
     expect(nav).not.toHaveTextContent('My Appointments')
     expect(nav).not.toHaveTextContent('User Management')

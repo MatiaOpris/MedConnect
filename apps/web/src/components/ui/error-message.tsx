@@ -6,7 +6,7 @@ export const ErrorMessage = React.forwardRef<HTMLParagraphElement, React.HTMLAtt
   ({ className, children, ...props }, ref) => {
     if (children == null || children === '' || typeof children === 'boolean') return null;
     return (
-      <p ref={ref} role="alert" className={cn('text-sm font-medium text-destructive', className)} {...props}>
+      <p ref={ref} role="alert" className={cn('text-sm font-medium text-error', className)} {...props}>
         {children}
       </p>
     );
