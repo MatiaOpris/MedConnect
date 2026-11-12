@@ -32,7 +32,9 @@ export function VideoCallPage() {
     onError: (error: Error) => setCallError(error.message || 'Apelul nu mai este disponibil.'),
   });
 
-  const onLeave = useCallback(() => setLeft(true), []);
+  const onLeave = useCallback(() => {
+    navigate('/');
+  }, [navigate]);
   const onError = useCallback((message: string) => setCallError(message), []);
 
   const submitName = (event: FormEvent<HTMLFormElement>) => {
