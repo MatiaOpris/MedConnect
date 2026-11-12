@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Activity, Calendar, Search, LogIn, LogOut, Shield } from 'lucide-react';
 import { Button } from '../ui/button';
 import { ThemeToggle } from './ThemeToggle';
@@ -40,10 +40,10 @@ export function Header() {
             <Search className="h-4 w-4" />
             Căutare Medici
           </Link>
-          <Link to="/appointments" className="transition-colors hover:text-foreground flex items-center gap-1.5">
+          <NavLink to="/appointments" className="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground">
             <Calendar className="h-4 w-4" />
             Programările Mele
-          </Link>
+          </NavLink>
           {isAuthenticated && (
             <>
               <Link to="/dashboard" className="transition-colors hover:text-foreground flex items-center gap-1.5 font-semibold text-primary">

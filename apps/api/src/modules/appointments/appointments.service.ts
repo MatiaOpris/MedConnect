@@ -113,7 +113,7 @@ export class AppointmentsService {
           },
         },
         specialty: true,
-        consultationNote: true,
+        consultationNote: { select: { recommendations: true } },
       },
     });
   }
