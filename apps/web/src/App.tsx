@@ -12,6 +12,7 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
+import { PatientAppointmentsPage } from './features/appointments/PatientAppointmentsPage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { DoctorSearchPage } from './features/doctors/DoctorSearchPage';
 import { AppointmentsPage } from './features/appointments/AppointmentsPage';
@@ -130,7 +131,9 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
 
             {/* Patient routes */}
+            
             <Route path="/appointments" element={<AppointmentsPage />} />
+            <Route path="/appointments" element={<PatientAppointmentsPage />} />
             <Route
               path="/records"
               element={
