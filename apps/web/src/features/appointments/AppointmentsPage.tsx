@@ -24,7 +24,6 @@ import {
   type AppointmentItem,
 } from './appointmentApi';
 import { AppointmentCalendar } from './components/AppointmentCalendar';
-import { openCallWindow } from './patientAppointments';
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
@@ -312,15 +311,14 @@ export function AppointmentsPage() {
                           const callPath = `/call/${roomName}`;
                           return (
                             <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
-                              <Link
-                                to={callPath}
+                              <a
+                                href={callPath}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                onClick={(e) => openCallWindow(callPath, e)}
                               >
                                 <Video className="h-4 w-4" />
                                 Intră în apel video
-                              </Link>
+                              </a>
                             </Button>
                           );
                         })()}

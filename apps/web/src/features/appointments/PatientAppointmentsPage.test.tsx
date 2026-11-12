@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { server } from '@/mocks/server';
 import { AuthProvider } from '../auth/context/AuthContext';
-import { appointmentCallPath, openCallWindow, splitAppointments, type PatientAppointment } from './patientAppointments';
+import { appointmentCallPath, splitAppointments, type PatientAppointment } from './patientAppointments';
 import { PatientAppointmentsPage } from './PatientAppointmentsPage';
 
 function renderPage(role?: 'patient' | 'doctor') {
@@ -109,22 +109,5 @@ describe('Patient appointments', () => {
     expect(appointmentCallPath({ ...appointment, status: AppointmentStatus.PENDING }, active)).toBeNull();
     expect(appointmentCallPath({ ...appointment, type: ConsultationType.IN_PERSON }, active)).toBeNull();
     expect(appointmentCallPath({ ...appointment, videoRoomUrl: 'https://daily.co.example.org/room-1' }, active)).toBeNull();
-  });
-
-  it('openCallWindow opens a new window with custom dimensions and focuses it', () => {
-    const focus = vi.fn();
-    const preventDefault = vi.fn();
-    const open = vi.spyOn(window, 'open').mockReturnValue({ focus } as unknown as Window);
-
-    openCallWindow('/call/demo-room', { preventDefault });
-
-    expect(open).toHaveBeenCalledWith(
-      '/call/demo-room',
-      '_blank',
-      expect.stringContaining('width=1280,height=720'),
-    );
-    expect(preventDefault).toHaveBeenCalled();
-    expect(focus).toHaveBeenCalled();
-    open.mockRestore();
   });
 });
