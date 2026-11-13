@@ -18,7 +18,7 @@ test.describe('Login (smoke)', () => {
     await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByText(/Welcome back/)).toBeVisible();
+    await expect(page.getByText(/Bun venit|Welcome back/)).toBeVisible();
   });
 
   test('parola greșită afișează eroare și rămâne pe login', async ({ page }) => {

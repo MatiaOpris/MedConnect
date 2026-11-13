@@ -17,6 +17,11 @@ export function GDPRConsentBanner() {
     setVisible(false);
   };
 
+  const handleDismiss = () => {
+    localStorage.setItem('medconnect-gdpr-consent', 'dismissed');
+    setVisible(false);
+  };
+
   if (!visible) return null;
 
   return (
@@ -31,7 +36,7 @@ export function GDPRConsentBanner() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Button variant="outline" size="sm" onClick={() => setVisible(false)}>
+          <Button variant="outline" size="sm" onClick={handleDismiss}>
             Mai târziu
           </Button>
           <Button size="sm" onClick={handleAccept}>
