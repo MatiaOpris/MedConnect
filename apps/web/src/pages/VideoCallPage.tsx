@@ -48,7 +48,8 @@ export function VideoCallPage() {
 
   const onLeave = useCallback(() => {
     setLeft(true);
-  }, []);
+    navigate('/');
+  }, [navigate]);
 
   const onError = useCallback((message: string) => setCallError(message), []);
 
