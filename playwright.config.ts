@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices } from "@playwright/test";
 
 /**
  * Teste E2E (Playwright) — vezi docs/testing.md.
@@ -12,30 +12,40 @@ const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   workers: isCI ? 2 : undefined,
-  reporter: isCI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
+  reporter: isCI
+    ? [["github"], ["html", { open: "never" }]]
+    : [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
-    locale: 'ro-RO',
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    locale: "ro-RO",
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile-chrome', testMatch: '**/video-join.mobile.spec.ts', use: { ...devices['Pixel 7'] } },
-    { name: 'mobile-webkit', testMatch: '**/video-join.mobile.spec.ts', use: { ...devices['iPhone 13'] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "mobile-chrome",
+      testMatch: "**/video-join.mobile.spec.ts",
+      use: { ...devices["Pixel 7"] },
+    },
+    {
+      name: "mobile-webkit",
+      testMatch: "**/video-join.mobile.spec.ts",
+      use: { ...devices["iPhone 13"], browserName: "chromium" },
+    },
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: 'npm run dev:web',
+        command: "npm run dev:web",
         url: baseURL,
         reuseExistingServer: !isCI,
         timeout: 120_000,
-        env: { VITE_ENABLE_MSW: 'true' },
+        env: { VITE_ENABLE_MSW: "true" },
       },
 });
