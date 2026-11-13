@@ -55,6 +55,13 @@ export class AppointmentsController {
     return this.appointmentsService.getDoctorAppointments(doctorUserId);
   }
 
+  @Post(':id/video-token')
+  @Roles(UserRole.PATIENT, UserRole.DOCTOR)
+  @ApiOperation({ summary: 'Intrare în videoconsultația proprie în intervalul programării' })
+  async joinVideo(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    return this.appointmentsService.joinVideoAppointment(id, userId);
+  }
+
   @Patch(':id/cancel')
   @Roles(UserRole.PATIENT)
   @ApiOperation({ summary: 'Cancel an own appointment (patient)' })

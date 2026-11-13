@@ -30,6 +30,7 @@ export const navigationByRole: Record<UserRole, NavItem[]> = {
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'Patients List', href: '/patients', icon: Users },
     { label: 'Program de lucru', href: '/schedule', icon: Clock },
+    { label: 'Agenda programărilor', href: '/schedule/appointments', icon: Calendar },
     { label: 'Consultations', href: '/consultations', icon: Stethoscope },
   ],
   admin: [

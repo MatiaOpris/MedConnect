@@ -39,13 +39,14 @@ export function openCallWindow(url: string, event?: { preventDefault?: () => voi
 
   // popup=yes indică browserelor moderne deschiderea unei ferestre dedicate de sine stătătoare, nu a unui tab
   const features = `popup=yes,width=${width},height=${height},top=${top},left=${left},toolbar=no,menubar=no,location=no,status=no,scrollbars=yes,resizable=yes`;
-  const win = window.open(url, '_blank', features);
+  const win = window.open('', '_blank', features);
 
   if (win) {
     event?.preventDefault?.();
+    win.opener = null;
+    win.location.replace(url);
     win.focus();
     return win;
   }
   return null;
 }
-

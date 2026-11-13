@@ -1,6 +1,6 @@
-import { Body, Controller, Param, Post } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Param, Post } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { CreateVideoRoomResponse, createVideoRoomResponseSchema, createVideoTokenResponseSchema } from '@medconnect/shared';
+import { APPOINTMENT_ROOM_PREFIX, CreateVideoRoomResponse, createVideoRoomResponseSchema, createVideoTokenResponseSchema } from '@medconnect/shared';
 import { CreateVideoTokenDto } from './dto/create-video-token.dto';
 import { VideoService } from './video.service';
 
@@ -24,6 +24,9 @@ export class VideoController {
   @ApiBody({ schema: { example: { userName: 'Ana Popescu' } } })
   @ApiResponse({ status: 201, description: 'Tokenul de participare a fost emis.' })
   async createToken(@Param('roomName') roomName: string, @Body() body: unknown) {
+    if (roomName.toLowerCase().startsWith(APPOINTMENT_ROOM_PREFIX)) {
+      throw new ForbiddenException('Intră în camera video din programarea ta.');
+    }
     const { userName } = CreateVideoTokenDto.parse(body);
     return createVideoTokenResponseSchema.parse(await this.videoService.createJoinToken(roomName, userName));
   }

@@ -18,16 +18,23 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/Input';
 import { ErrorMessage } from '@/components/ui/error-message';
-import { openCallWindow } from '@/services/video';
+import { useAuth } from '../auth/context/AuthContext';
 import {
   getPatientAppointments,
   cancelAppointment,
   type AppointmentItem,
 } from './appointmentApi';
 import { AppointmentCalendar } from './components/AppointmentCalendar';
+import { splitAppointments } from './patientAppointments';
+import { AppointmentVideoJoin } from './AppointmentVideoJoin';
+import { useAppointmentClock } from './appointmentVideo';
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
+  const { user, token } = useAuth();
+  const patient = user?.role === 'patient';
+  const now = useAppointmentClock(patient);
+  const queryKey = ['patient-appointments', user?.id];
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
 
   // Cancel dialog state
@@ -43,31 +50,24 @@ export function AppointmentsPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['patient-appointments'],
-    queryFn: getPatientAppointments,
+    queryKey,
+    queryFn: () => getPatientAppointments(token),
+    enabled: patient,
+    gcTime: 0,
+    refetchInterval: activeTab === 'upcoming' ? 30_000 : false,
+    retry: false,
   });
 
   const cancelMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) => cancelAppointment(id, reason),
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => cancelAppointment(id, reason, token),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['patient-appointments'] });
+      queryClient.invalidateQueries({ queryKey });
       setAppointmentToCancel(null);
       setCancelReason('');
     },
   });
 
-  const now = new Date();
-
-  // Split appointments
-  const upcomingAppointments = appointments.filter((app) => {
-    const isFuture = new Date(app.startTime) >= now || app.status === 'PENDING' || app.status === 'CONFIRMED';
-    return isFuture && app.status !== 'CANCELLED' && app.status !== 'REJECTED' && app.status !== 'COMPLETED';
-  });
-
-  const pastAppointments = appointments.filter((app) => {
-    const isPast = new Date(app.startTime) < now;
-    return isPast || app.status === 'CANCELLED' || app.status === 'REJECTED' || app.status === 'COMPLETED';
-  });
+  const { upcoming: upcomingAppointments, past: pastAppointments } = splitAppointments(appointments, now);
 
   const currentList = activeTab === 'upcoming' ? upcomingAppointments : pastAppointments;
 
@@ -85,6 +85,16 @@ export function AppointmentsPage() {
     const end = new Date(endIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
     return `${start} - ${end}`;
   };
+
+  if (!patient) {
+    return (
+      <div className="space-y-4 py-8">
+        <h1 className="text-3xl font-bold">Programările mele</h1>
+        {user ? <p>Această pagină este disponibilă pentru conturile de pacient.</p>
+          : <Button asChild><Link to="/login">Autentificare</Link></Button>}
+      </div>
+    );
+  }
 
   return (
     <div className="py-8 sm:py-10 space-y-8 max-w-5xl mx-auto">
@@ -277,6 +287,7 @@ export function AppointmentsPage() {
                           Finalizată
                         </Badge>
                       )}
+                      {app.status === 'REJECTED' && <Badge variant="outline">Refuzată</Badge>}
                     </div>
                   </div>
 
@@ -288,18 +299,13 @@ export function AppointmentsPage() {
                   )}
 
                   {/* Consultation Notes if present */}
-                  {app.consultationNote && (
+                  {activeTab === 'past' && app.consultationNote?.recommendations && (
                     <div className="text-sm bg-muted/40 p-3 rounded-lg border space-y-1">
                       <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs uppercase tracking-wider">
                         <FileText className="h-3.5 w-3.5 text-primary" />
                         Recomandări medicale:
                       </div>
                       <p className="text-foreground text-sm">{app.consultationNote.recommendations}</p>
-                      {app.consultationNote.diagnosis && (
-                        <p className="text-xs text-muted-foreground">
-                          Diagnostic: {app.consultationNote.diagnosis}
-                        </p>
-                      )}
                     </div>
                   )}
 
@@ -334,9 +340,11 @@ export function AppointmentsPage() {
                             </Button>
                           );
                         })()}
+                      <div className="min-w-0 w-full">
+                        <AppointmentVideoJoin appointment={app} now={now} token={token} desktopPopup />
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      {Date.parse(app.startTime) > now && <div className="flex flex-wrap items-center gap-2">
                         <Button
                           variant="outline"
                           size="sm"
@@ -356,7 +364,7 @@ export function AppointmentsPage() {
                           <CalendarX className="h-3.5 w-3.5" />
                           Anulează
                         </Button>
-                      </div>
+                      </div>}
                     </div>
                   )}
                 </CardContent>

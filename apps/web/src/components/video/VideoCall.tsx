@@ -44,6 +44,7 @@ export function VideoCall({ roomUrl, token, onLeave, onError }: VideoCallProps) 
           showFullscreenButton: true,
           iframeStyle: { width: '100%', height: '100%', border: '0', borderRadius: '0.75rem' },
         });
+        container.querySelector('iframe')?.setAttribute('title', 'Videoconsultație');
         frame.on('left-meeting', () => { if (!disposed) onLeave?.(); });
         frame.on('error', (event) => {
           if (!disposed) {
@@ -74,5 +75,5 @@ export function VideoCall({ roomUrl, token, onLeave, onError }: VideoCallProps) 
     };
   }, [roomUrl, token, onLeave, onError]);
 
-  return <div ref={containerRef} className="min-h-[320px] w-full aspect-video overflow-hidden rounded-xl bg-muted sm:min-h-[420px]" />;
+  return <div ref={containerRef} className="h-[65svh] min-h-[360px] w-full overflow-hidden rounded-xl bg-muted sm:aspect-video sm:h-auto sm:min-h-[420px]" />;
 }
