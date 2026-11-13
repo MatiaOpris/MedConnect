@@ -35,7 +35,7 @@ export function GDPRConsentBanner() {
             autentificare și securitate.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 w-full md:w-auto justify-end relative z-10">
           <Button variant="outline" size="sm" onClick={handleDismiss}>
             Mai târziu
           </Button>
