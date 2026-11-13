@@ -329,6 +329,29 @@ export const handlers = [
     return HttpResponse.json({ message: 'Videoconsultația reală necesită conectarea la API și Daily.' }, { status: 503 })
   }),
 
+  ...(['confirm', 'reject'] as const).map((action) => http.patch(`/api/appointments/:id/${action}`, async ({ params, request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    const body = await request.json() as { reason?: unknown }
+    if (body.reason !== undefined && typeof body.reason !== 'string') {
+      return HttpResponse.json({ message: 'Motivul trebuie să fie un text.' }, { status: 400 })
+    }
+    await delay(150)
+    const appointment = activeAppointments.find(({ id }) => id === params.id)
+    if (!appointment) return HttpResponse.json({ message: 'Programarea nu a fost găsită.' }, { status: 404 })
+    // These are the same appointments exposed to the demo doctor by GET my-doctor.
+    if (user.id !== 'user-doctor-1' || !appointment.id.startsWith('demo-')) {
+      return HttpResponse.json({ message: 'Nu poți modifica programarea altui medic.' }, { status: 403 })
+    }
+    if (appointment.status !== AppointmentStatus.PENDING) {
+      return HttpResponse.json({ message: 'Programarea nu mai este în așteptare.' }, { status: 409 })
+    }
+    appointment.status = action === 'confirm' ? AppointmentStatus.CONFIRMED : AppointmentStatus.REJECTED
+    if (action === 'reject') appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Refuzat de medic'
+    return HttpResponse.json(appointment)
+  })),
+
   // Mock Specialties (Team Matia)
   http.get('/api/specialties', () => {
     return HttpResponse.json([
