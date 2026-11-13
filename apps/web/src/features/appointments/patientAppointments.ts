@@ -1,6 +1,8 @@
 import { AppointmentStatus, ConsultationType } from '@medconnect/shared';
 import { fetchApi } from '@/services/api';
 
+export { openCallWindow } from '@/services/video';
+
 export interface PatientAppointment {
   id: string;
   status: AppointmentStatus;

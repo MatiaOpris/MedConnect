@@ -41,7 +41,11 @@ describe('AppointmentsPage', () => {
     expect(screen.getByText('Cardiologie')).toBeInTheDocument();
     expect(screen.getByText('Videoconsultație Online')).toBeInTheDocument();
     expect(screen.getByText('Confirmată')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /intră în apel video/i })).toBeInTheDocument();
+    const callLink = screen.getByRole('link', { name: /intră în apel video/i });
+    expect(callLink).toBeInTheDocument();
+    expect(callLink).toHaveAttribute('href', expect.stringContaining('/call/'));
+    expect(callLink).toHaveAttribute('target', '_blank');
+    expect(callLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('allows canceling an appointment with confirmation modal and reason', async () => {

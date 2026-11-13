@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { ApiError } from '@/services/api';
 import { useAuth } from '../auth/context/AuthContext';
-import { appointmentCallPath, getPatientAppointments, splitAppointments, type PatientAppointment } from './patientAppointments';
+import { appointmentCallPath, getPatientAppointments, openCallWindow, splitAppointments, type PatientAppointment } from './patientAppointments';
 
 const statusInfo = {
   PENDING: { label: 'În așteptare', style: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' },
@@ -44,7 +44,18 @@ function AppointmentCard({ appointment, now }: { appointment: PatientAppointment
           {specialty.name} · {online ? 'Online' : 'La cabinet'} · {startDate} ·{' '}
           <time dateTime={startTime}>{timeFormat.format(new Date(startTime))}</time>–<time dateTime={endTime}>{endLabel}</time>
         </p>
-        {callPath && <Button asChild><Link to={callPath}>Intră în videoconsultație</Link></Button>}
+        {callPath && (
+          <Button asChild>
+            <a
+              href={callPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => openCallWindow(callPath, e)}
+            >
+              Intră în videoconsultație
+            </a>
+          </Button>
+        )}
         {online && status === AppointmentStatus.PENDING && !elapsed && (
           <p className="text-sm text-muted-foreground">Poți intra în videoconsultație la ora programării, după ce medicul o confirmă.</p>
         )}

@@ -62,11 +62,11 @@ export const DashboardPage: React.FC = () => {
           stat: '24 patients',
         },
         {
-          title: 'Daily Schedule',
-          desc: 'Today’s clinic hours and consultation timeline',
+          title: 'Program de lucru',
+          desc: 'Setează zilele și orele disponibile pentru consultații',
           href: '/schedule',
           icon: Clock,
-          stat: '8 slots today',
+          stat: 'Program săptămânal',
         },
         {
           title: 'Consultations',

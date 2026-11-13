@@ -38,7 +38,10 @@ describe('Patient appointments', () => {
     const upcoming = await screen.findByRole('region', { name: 'Programări viitoare' });
     expect(within(upcoming).getByText('În așteptare')).toBeInTheDocument();
     expect(within(upcoming).getByText('Confirmată')).toBeInTheDocument();
-    expect(within(upcoming).getByRole('link', { name: 'Intră în videoconsultație' })).toHaveAttribute('href', '/call/demo-consultatie');
+    const callLink = within(upcoming).getByRole('link', { name: 'Intră în videoconsultație' });
+    expect(callLink).toHaveAttribute('href', '/call/demo-consultatie');
+    expect(callLink).toHaveAttribute('target', '_blank');
+    expect(callLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByText('Recomandările medicului')).not.toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Trecute' }));

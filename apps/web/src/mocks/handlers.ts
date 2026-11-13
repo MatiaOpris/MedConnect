@@ -1,5 +1,13 @@
 import { http, HttpResponse, delay } from 'msw'
-import { AppointmentStatus, ConsultationType, registerPatientSchema, updateProfileSchema } from '@medconnect/shared'
+import {
+  AppointmentStatus,
+  ConsultationType,
+  DayOfWeek,
+  registerPatientSchema,
+  updateProfileSchema,
+  updateWeeklyScheduleSchema,
+  type WeeklyScheduleSlot,
+} from '@medconnect/shared'
 import type { PatientAppointment } from '../features/appointments/patientAppointments'
 
 interface MockUserRecord {
@@ -12,6 +20,7 @@ interface MockUserRecord {
   phoneNumber?: string | null
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
+  weeklySchedule?: WeeklyScheduleSlot[]
 }
 
 const DEFAULT_USERS: MockUserRecord[] = [
@@ -225,6 +234,31 @@ export function resetMockAppointments() {
 }
 
 export const handlers = [
+  http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a vedea programul.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Doar medicii pot accesa programul de lucru.' }, { status: 403 })
+    return HttpResponse.json(user.weeklySchedule ?? [])
+  }),
+
+  http.put('/api/doctors/me/weekly-schedule', async ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a edita programul.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Doar medicii pot edita programul de lucru.' }, { status: 403 })
+    const result = updateWeeklyScheduleSchema.safeParse(await request.json())
+    if (!result.success) {
+      return HttpResponse.json({
+        message: result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+      }, { status: 400 })
+    }
+
+    const days = Object.values(DayOfWeek)
+    const weeklySchedule = result.data.slots.sort((a, b) =>
+      days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek) || a.startTime.localeCompare(b.startTime))
+    saveMockUser({ ...user, weeklySchedule })
+    return HttpResponse.json(weeklySchedule)
+  }),
+
   http.get('/api/appointments/my-patient', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })

@@ -18,6 +18,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/Input';
 import { ErrorMessage } from '@/components/ui/error-message';
+import { openCallWindow } from '@/services/video';
 import {
   getPatientAppointments,
   cancelAppointment,
@@ -316,6 +317,23 @@ export function AppointmentsPage() {
                             </Button>
                           </Link>
                         )}
+                        {isOnline && isConfirmed && app.videoRoomUrl && (() => {
+                          const roomName = app.videoRoomUrl.split('/').filter(Boolean).pop();
+                          const callPath = `/call/${roomName}`;
+                          return (
+                            <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+                              <a
+                                href={callPath}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => openCallWindow(callPath, e)}
+                              >
+                                <Video className="h-4 w-4" />
+                                Intră în apel video
+                              </a>
+                            </Button>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex items-center gap-2">
