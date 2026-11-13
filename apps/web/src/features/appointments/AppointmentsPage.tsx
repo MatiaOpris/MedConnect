@@ -312,34 +312,6 @@ export function AppointmentsPage() {
                   {/* Actions for upcoming appointments */}
                   {activeTab === 'upcoming' && (
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t">
-                      <div>
-                        {isOnline && isConfirmed && app.videoRoomUrl && (
-                          <Link
-                            to={`/call/${app.videoRoomUrl.split('/').filter(Boolean).pop()}`}
-                          >
-                            <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
-                              <Video className="h-4 w-4" />
-                              Intră în apel video
-                            </Button>
-                          </Link>
-                        )}
-                        {isOnline && isConfirmed && app.videoRoomUrl && (() => {
-                          const roomName = app.videoRoomUrl.split('/').filter(Boolean).pop();
-                          const callPath = `/call/${roomName}`;
-                          return (
-                            <Button asChild size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
-                              <a
-                                href={callPath}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => openCallWindow(callPath, e)}
-                              >
-                                <Video className="h-4 w-4" />
-                                Intră în apel video
-                              </a>
-                            </Button>
-                          );
-                        })()}
                       <div className="min-w-0 w-full">
                         <AppointmentVideoJoin appointment={app} now={now} token={token} desktopPopup />
                       </div>
