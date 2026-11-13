@@ -15,14 +15,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   footer,
 }) => {
   return (
-    <div className="w-full max-w-md mx-auto">
+    <div className="w-full max-w-md mx-auto py-10 sm:py-14">
       {/* Brand Header */}
       <div className="flex flex-col items-center mb-6">
-        <div className="h-12 w-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-200 mb-3">
+        <div className="h-12 w-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 dark:shadow-emerald-950/60 mb-3">
           <Activity className="h-7 w-7" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">MedConnect</h1>
-        <p className="text-xs text-slate-500 font-medium">Integrated Healthcare Platform</p>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">MedConnect</h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Integrated Healthcare Platform</p>
       </div>
 
       {/* Card Content */}
