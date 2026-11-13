@@ -31,7 +31,9 @@ Pregătire, o singură dată: `npm run setup:local` (pornește Docker, DB, schem
 | `npm run test:e2e:ui` | E2E în modul interactiv (bun pentru scris și depanat teste) |
 | `E2E_BASE_URL=https://<mediu> npm run test:e2e` | E2E pe un mediu deja pornit (local cu API real sau mediul de test) |
 
-Prima dată pe un calculator nou: `npx playwright install chromium`.
+Prima dată pe un calculator nou: `npx playwright install chromium webkit`.
+
+Fluxul de intrare în videoconsultație se poate verifica cu `npm run test:e2e -- --project=mobile-chrome --project=mobile-webkit`. Testele emulează telefoane și folosesc API-ul mock. Pentru o verificare completă, testează pe Chrome Android și Safari iOS cu aplicația servită prin HTTPS, o programare online confirmată aflată în intervalul curent și Daily configurat. Intră cu pacientul și medicul, verifică permisiunile pentru cameră și microfon, apoi ieși și reintră în apel.
 
 În Windows PowerShell variabilele se setează așa: `$env:RUN_DB_TESTS='1'; npm test --workspace=@medconnect/api`.
 

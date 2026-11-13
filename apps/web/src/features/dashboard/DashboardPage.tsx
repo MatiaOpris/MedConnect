@@ -69,6 +69,13 @@ export const DashboardPage: React.FC = () => {
           stat: 'Program săptămânal',
         },
         {
+          title: 'Agenda programărilor',
+          desc: 'Vezi programările și intră în consultațiile online',
+          href: '/schedule/appointments',
+          icon: Calendar,
+          stat: 'Programări',
+        },
+        {
           title: 'Consultations',
           desc: 'Active medical reports and follow-up orders',
           href: '/consultations',

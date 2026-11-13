@@ -12,7 +12,8 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
-import { PatientAppointmentsPage } from './features/appointments/PatientAppointmentsPage';
+import { AppointmentVideoPage } from './features/appointments/AppointmentVideoPage';
+import { DoctorSchedulePage } from './features/appointments/DoctorSchedulePage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { DoctorSearchPage } from './features/doctors/DoctorSearchPage';
 import { AppointmentsPage } from './features/appointments/AppointmentsPage';
@@ -116,6 +117,7 @@ export function App() {
         <Routes>
           {/* Apel video - fereastră dedicată de sine stătătoare, fără navbarul și footerul aplicației */}
           <Route path="/call/:roomName" element={<VideoCallPage />} />
+          <Route path="/appointments/:id/video" element={<AppointmentVideoPage />} />
 
           <Route element={<AppLayout />}>
             {/* Home & General */}
@@ -134,9 +136,7 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
 
             {/* Patient routes */}
-            
             <Route path="/appointments" element={<AppointmentsPage />} />
-            <Route path="/appointments" element={<PatientAppointmentsPage />} />
             <Route
               path="/records"
               element={
@@ -171,6 +171,7 @@ export function App() {
               }
             />
             <Route path="/schedule" element={<WeeklySchedulePage />} />
+            <Route path="/schedule/appointments" element={<DoctorSchedulePage />} />
             <Route
               path="/consultations"
               element={
