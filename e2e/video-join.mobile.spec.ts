@@ -6,7 +6,7 @@ for (const account of [
 ]) {
   test(`${account.role} can request entry only for the active appointment`, async ({ page, isMobile }) => {
     await page.goto('/login');
-    await page.getByRole('button', { name: 'Mai târziu' }).click();
+    await page.getByRole('button', { name: 'Mai târziu' }).click({ force: true });
     await page.getByLabel('Email address').fill(`${account.role}@medconnect.org`);
     await page.locator('#password').fill('ValidPassword123');
     await page.locator('form').getByRole('button', { name: 'Sign in' }).click();

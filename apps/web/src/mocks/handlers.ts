@@ -96,6 +96,33 @@ function contactProfile(user: MockUserRecord) {
   }
 }
 
+export const mockPendingDoctors = [
+  {
+    id: 'doc-pending-1',
+    clinicName: 'NeuroConsult',
+    city: 'Timișoara',
+    experienceYears: 5,
+    consultationFee: 220,
+    approvalStatus: 'PENDING',
+    bio: 'Medic neurolog în curs de aprobare a licenței.',
+    user: {
+      id: 'user-doc-3',
+      firstName: 'Radu',
+      lastName: 'Vasilescu',
+      email: 'dr.vasilescu@medconnect.local',
+      phoneNumber: '+40744556677',
+    },
+    specialties: [
+      {
+        specialty: {
+          id: 'spec-3',
+          name: 'Neurologie',
+        },
+      },
+    ],
+  },
+]
+
 export const MOCK_DOCTORS = [
   {
     id: 'doc-1',
@@ -591,5 +618,33 @@ export const handlers = [
       },
       { status: 200 }
     )
+  }),
+
+  // Admin dashboard stats
+  http.get('/api/admin/dashboard/stats', async () => {
+    return HttpResponse.json({
+      totalUsers: 14,
+      totalDoctors: 4,
+      approvedDoctors: 3,
+      pendingDoctors: mockPendingDoctors.length,
+      appointmentsToday: 2,
+    })
+  }),
+
+  // Admin pending doctors list
+  http.get('/api/admin/pending-doctors', async () => {
+    return HttpResponse.json(mockPendingDoctors)
+  }),
+
+  // Admin update doctor status
+  http.patch('/api/admin/doctors/:id/status', async ({ params, request }) => {
+    const { id } = params
+    const body = (await request.json()) as { status: string }
+    const doctorIndex = mockPendingDoctors.findIndex((d) => d.id === id)
+    if (doctorIndex !== -1) {
+      mockPendingDoctors[doctorIndex].approvalStatus = body.status
+      mockPendingDoctors.splice(doctorIndex, 1)
+    }
+    return HttpResponse.json({ success: true, doctorId: id, status: body.status })
   }),
 ]
