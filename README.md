@@ -117,9 +117,24 @@ npm run db:seed
 
 #### Conturi Demo Create la Seed:
 - **Administrator**: `admin@medconnect.local` / Parolă: `Parola123!`
-- **Medic Cardiolog (Aprobat)**: `dr.popescu@medconnect.local` / Parolă: `Parola123!`
-- **Medic Dermatolog (Aprobat)**: `dr.ionescu@medconnect.local` / Parolă: `Parola123!`
+- **Medici aprobați** (parolă `Parola123!`, toți cu program săptămânal și tipuri de consultație):
+
+  | Email | Medic | Specialitate | Oraș |
+  |---|---|---|---|
+  | `dr.popescu@medconnect.local` | Andrei Popescu | Cardiologie | București |
+  | `dr.teodorescu@medconnect.local` | Mihai Teodorescu | Cardiologie | București |
+  | `dr.ionescu@medconnect.local` | Elena Ionescu | Dermatologie | Cluj-Napoca |
+  | `dr.enache@medconnect.local` | Raluca Enache | Dermatologie | București |
+  | `dr.dumitrescu@medconnect.local` | Cristina Dumitrescu | Neurologie | Iași |
+  | `dr.marin@medconnect.local` | Ana Marin | Pediatrie, Medicină Generală | Timișoara |
+  | `dr.stan@medconnect.local` | Bogdan Stan | Medicină Generală | București |
+  | `dr.rusu@medconnect.local` | Ioana Rusu | Oftalmologie | Cluj-Napoca |
+  | `dr.georgiu@medconnect.local` | Laura Georgiu | Psihiatrie (doar online) | Iași |
+  | `dr.moldovan@medconnect.local` | Victor Moldovan | Ortopedie (doar la cabinet) | Timișoara |
+
 - **Medic Neurolog (În așteptare)**: `dr.vasilescu@medconnect.local` / Parolă: `Parola123!`
+- Seed-ul sincronizează medicii la fiecare rulare: profilul, specialitățile, programul și tipurile de consultație revin la valorile din `apps/api/prisma/seed-doctors.ts`, deci modificările făcute din UI la aceste câmpuri se pierd. Se păstrează parola, programările și statusul de aprobare (o aprobare/respingere făcută de admin rămâne după reseed).
+- Dacă unul dintre emailurile de mai sus există deja cu alt rol (pacient/admin), seed-ul se oprește cu eroare în loc să schimbe rolul contului.
 - **Pacient**: `pacient@medconnect.local` / Parolă: `Parola123!`
 
 ---

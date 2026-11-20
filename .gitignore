@@ -158,6 +158,11 @@ apps/desktop-electron/out/
 # Prisma
 apps/api/prisma/*.db
 apps/api/prisma/*.db-journal
+# Seed-ul rulează cu ts-node; fișierele compilate de lângă el nu trebuie comise
+apps/api/prisma/*.js
+apps/api/prisma/*.js.map
+apps/api/prisma/*.d.ts
+apps/api/prisma/*.d.ts.map
 
 # Keep env examples
 !.env.example
