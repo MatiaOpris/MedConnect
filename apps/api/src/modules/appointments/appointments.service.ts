@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AppointmentStatus, ConsultationType, DoctorApprovalStatus } from '@prisma/client';
-import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput, getAppointmentVideoRoomName } from '@medconnect/shared';
+import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput, getAppointmentVideoRoomName, VIDEO_EARLY_JOIN_MINUTES } from '@medconnect/shared';
 import { VideoService } from '../video/video.service';
 import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
 
@@ -217,8 +217,9 @@ export class AppointmentsService {
     if (!appointment) throw new NotFoundException('Programarea nu a fost găsită.');
 
     const now = Date.now();
-    if (appointment.type !== ConsultationType.ONLINE || appointment.status !== AppointmentStatus.CONFIRMED ||
-        now < appointment.startTime.getTime() || now >= appointment.endTime.getTime()) {
+    const joinableStatus = appointment.status === AppointmentStatus.CONFIRMED || appointment.status === AppointmentStatus.COMPLETED;
+    if (appointment.type !== ConsultationType.ONLINE || !joinableStatus ||
+        now < appointment.startTime.getTime() - VIDEO_EARLY_JOIN_MINUTES * 60_000 || now >= appointment.endTime.getTime()) {
       throw new ForbiddenException('Videoconsultația este disponibilă doar în intervalul programării online confirmate.');
     }
 

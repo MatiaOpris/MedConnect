@@ -1,4 +1,5 @@
 export const APPOINTMENT_ROOM_PREFIX = 'medconnect-';
+export const VIDEO_EARLY_JOIN_MINUTES = 10;
 
 export function getAppointmentVideoRoomName(roomUrl: string | null): string | null {
   if (!roomUrl) return null;
