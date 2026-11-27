@@ -35,6 +35,8 @@ Prima dată pe un calculator nou: `npx playwright install chromium webkit`.
 
 Fluxul de intrare în videoconsultație se poate verifica cu `npm run test:e2e -- --project=mobile-chrome --project=mobile-webkit`. Testele emulează telefoane și folosesc API-ul mock. Pentru o verificare completă, testează pe Chrome Android și Safari iOS cu aplicația servită prin HTTPS, o programare online confirmată aflată în intervalul curent și Daily configurat. Intră cu pacientul și medicul, verifică permisiunile pentru cameră și microfon, apoi ieși și reintră în apel.
 
+Lista testelor manuale pentru accesul în camera video: [manual-tests/video-access.md](manual-tests/video-access.md).
+
 În Windows PowerShell variabilele se setează așa: `$env:RUN_DB_TESTS='1'; npm test --workspace=@medconnect/api`.
 
 ## 3. Ce rulează în CI

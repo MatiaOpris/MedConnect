@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { VIDEO_EARLY_JOIN_MINUTES } from '@medconnect/shared';
 import { VideoCall } from '@/components/video/VideoCall';
 import { Button } from '@/components/ui/button';
 import { ErrorMessage } from '@/components/ui/error-message';
@@ -7,8 +8,8 @@ import { getAppointmentVideoToken, videoAvailability, type AppointmentVideoDetai
 import { openCallWindow } from '@/services/video';
 
 const unavailableMessages = {
-  pending: 'Poți intra în videoconsultație la ora programării, după confirmare.',
-  early: 'Poți intra în videoconsultație la ora programării.',
+  pending: `Poți intra în videoconsultație cu ${VIDEO_EARLY_JOIN_MINUTES} minute înainte de ora programării, după confirmare.`,
+  early: `Poți intra în videoconsultație cu ${VIDEO_EARLY_JOIN_MINUTES} minute înainte de ora programării.`,
   'missing-room': 'Camera de videoconsultație nu este disponibilă momentan.',
 };
 

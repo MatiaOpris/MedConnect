@@ -142,7 +142,7 @@ describe('AppointmentsPage', () => {
     } as const;
     const start = Date.parse(appointment.startTime);
     expect(videoAvailability(appointment, start)).toBe('available');
-    expect(videoAvailability(appointment, start - 1)).toBe('early');
+    expect(videoAvailability(appointment, start - 10 * 60_000 - 1)).toBe('early');
     expect(videoAvailability(appointment, Date.parse(appointment.endTime))).toBe('ended');
     expect(videoAvailability({ ...appointment, status: 'PENDING' }, start)).toBe('pending');
     expect(videoAvailability({ ...appointment, type: 'IN_PERSON' }, start)).toBe('in-person');

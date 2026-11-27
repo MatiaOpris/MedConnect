@@ -444,15 +444,43 @@ describe('Appointment video entry', () => {
     expect(createJoinToken).not.toHaveBeenCalled();
   });
 
-  it.each([-1, 20 * 60 * 1000])('rejects entry outside the appointment window (%sms)', async (offset) => {
+  it.each([-10 * 60 * 1000 - 1, 20 * 60 * 1000])('rejects entry outside the appointment window (%sms)', async (offset) => {
     jest.spyOn(Date, 'now').mockReturnValue(startTime.getTime() + offset);
     await expect(service.joinVideoAppointment('appointment', 'patient')).rejects.toThrow(ForbiddenException);
     expect(createJoinToken).not.toHaveBeenCalled();
   });
 
-  it.each([{ status: AppointmentStatus.PENDING }, { type: ConsultationType.IN_PERSON }])('rejects an ineligible appointment %j', async (change) => {
+  it.each([{ status: AppointmentStatus.PENDING }, { status: AppointmentStatus.CANCELLED }, { type: ConsultationType.IN_PERSON }])('rejects an ineligible appointment %j', async (change) => {
     findFirst.mockResolvedValue({ ...appointment, ...change });
     await expect(service.joinVideoAppointment('appointment', 'patient')).rejects.toThrow(ForbiddenException);
+    expect(createJoinToken).not.toHaveBeenCalled();
+  });
+
+  it('allows entry exactly 10 minutes before the start but not 11', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(startTime.getTime() - 11 * 60_000);
+    await expect(service.joinVideoAppointment('appointment', 'patient')).rejects.toThrow(ForbiddenException);
+    expect(createJoinToken).not.toHaveBeenCalled();
+
+    jest.spyOn(Date, 'now').mockReturnValue(startTime.getTime() - 10 * 60_000);
+    await service.joinVideoAppointment('appointment', 'patient');
+    expect(createJoinToken).toHaveBeenCalledWith('medconnect-appointment', 'Ana Pop', endTime);
+  });
+
+  it('allows a completed appointment inside the window', async () => {
+    findFirst.mockResolvedValue({ ...appointment, status: AppointmentStatus.COMPLETED });
+    await service.joinVideoAppointment('appointment', 'doctor');
+    expect(createJoinToken).toHaveBeenCalledWith('medconnect-appointment', 'Mara Ionescu', endTime);
+  });
+
+  it('rejects a completed appointment after the end', async () => {
+    findFirst.mockResolvedValue({ ...appointment, status: AppointmentStatus.COMPLETED });
+    jest.spyOn(Date, 'now').mockReturnValue(endTime.getTime());
+    await expect(service.joinVideoAppointment('appointment', 'doctor')).rejects.toThrow(ForbiddenException);
+  });
+
+  it.each([null, 'https://medconnect.daily.co/other-room', 'not a url'])('reports a missing room for %s', async (videoRoomUrl) => {
+    findFirst.mockResolvedValue({ ...appointment, videoRoomUrl });
+    await expect(service.joinVideoAppointment('appointment', 'patient')).rejects.toThrow(NotFoundException);
     expect(createJoinToken).not.toHaveBeenCalled();
   });
 });

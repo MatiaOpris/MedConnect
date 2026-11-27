@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppointmentStatus, ConsultationType, createVideoTokenResponseSchema, getAppointmentVideoRoomName } from '@medconnect/shared';
+import { AppointmentStatus, ConsultationType, createVideoTokenResponseSchema, getAppointmentVideoRoomName, VIDEO_EARLY_JOIN_MINUTES } from '@medconnect/shared';
 import { fetchApi } from '@/services/api';
 
 export interface AppointmentVideoDetails {
@@ -18,8 +18,8 @@ export function videoAvailability(appointment: AppointmentVideoDetails, now: num
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 'closed';
   if (end <= now) return 'ended';
   if (appointment.status === AppointmentStatus.PENDING) return 'pending';
-  if (appointment.status !== AppointmentStatus.CONFIRMED) return 'closed';
-  if (now < start) return 'early';
+  if (appointment.status !== AppointmentStatus.CONFIRMED && appointment.status !== AppointmentStatus.COMPLETED) return 'closed';
+  if (now < start - VIDEO_EARLY_JOIN_MINUTES * 60_000) return 'early';
   return getAppointmentVideoRoomName(appointment.videoRoomUrl ?? null) ? 'available' : 'missing-room';
 }
 
