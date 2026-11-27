@@ -1,4 +1,5 @@
 import { AppointmentStatus, ConsultationType } from '@prisma/client';
+import { SEED_DOCTORS } from './seed-doctors';
 import { HISTORIC_APPOINTMENTS, startOf } from './seed-history';
 
 // Ziua rulării simulată: o dată fixă, ca testul să fie determinist.
@@ -67,5 +68,15 @@ describe('seed istoric (#125, #126)', () => {
     const doctors = new Set(HISTORIC_APPOINTMENTS.map((a) => a.doctorEmail));
 
     expect(doctors).toEqual(new Set(['dr.popescu@medconnect.local', 'dr.ionescu@medconnect.local']));
+  });
+
+  it('fiecare programare aparține unui medic din seed, cu specialitate și tip de consultație oferite', () => {
+    // Durata și prețul pot rămâne cele vechi (istoricul nu se aliniază la tarifele noi, #123).
+    HISTORIC_APPOINTMENTS.forEach((a) => {
+      const doctor = SEED_DOCTORS.find((d) => d.email === a.doctorEmail);
+      expect(doctor).toBeDefined();
+      expect(doctor!.specialties).toContain(a.specialty);
+      expect(doctor!.consultationTypes.map((t) => t.type)).toContain(a.type);
+    });
   });
 });
