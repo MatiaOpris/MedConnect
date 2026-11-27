@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { cancelAppointmentSchema, rescheduleAppointmentSchema } from '@medconnect/shared';
+import { cancelAppointmentSchema, consultationNoteSchema, rescheduleAppointmentSchema } from '@medconnect/shared';
 import { AppointmentsService } from './appointments.service';
 import { AppointmentStatus, ConsultationType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -9,6 +9,8 @@ import { AppointmentNotificationsService } from '../notifications/appointment-no
 
 const mockPrisma = {
   appointment: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+  consultationNote: { findUnique: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
+  $transaction: jest.fn(),
 };
 const mockNotifications = { notifyConfirmed: jest.fn() };
 
@@ -31,6 +33,8 @@ describe('AppointmentsService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     mockPrisma.appointment.update.mockImplementation(async ({ data }) => ({ id: 'app-1', ...data }));
+    mockPrisma.consultationNote.upsert.mockImplementation(async ({ create }) => ({ id: 'note-1', ...create }));
+    mockPrisma.$transaction.mockImplementation((fn: (t: typeof mockPrisma) => unknown) => fn(mockPrisma));
     const module = await Test.createTestingModule({
       providers: [
         AppointmentsService,
@@ -80,6 +84,151 @@ describe('AppointmentsService', () => {
       const result = await service.rejectAppointment('app-1', 'doctor-user-1', 'On holiday');
 
       expect(result).toMatchObject({ status: 'REJECTED', cancellationReason: 'On holiday' });
+    });
+  });
+
+  describe('consultation notes', () => {
+    const noteInput = { diagnosis: 'Flu', clinicalNotes: 'Private', recommendations: 'Rest and fluids' };
+    const started = () => future(-2);
+    const fullNote = { id: 'note-1', appointmentId: 'app-1', ...noteInput, aiSummary: 'old', createdAt: new Date(), updatedAt: new Date() };
+
+    describe('addConsultationNote', () => {
+      it('throws NotFound for an unknown appointment', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(null);
+
+        await expect(service.addConsultationNote('x', 'doctor-user-1', noteInput)).rejects.toThrow(NotFoundException);
+      });
+
+      it('another doctor and the patient cannot write the note', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED', startTime: started() }));
+
+        await expect(service.addConsultationNote('app-1', 'other-doctor', noteInput)).rejects.toThrow(ForbiddenException);
+        await expect(service.addConsultationNote('app-1', 'patient-1', noteInput)).rejects.toThrow(ForbiddenException);
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it.each(['PENDING', 'REJECTED', 'CANCELLED'])('cannot save a note on a %s appointment', async (status) => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status, startTime: started() }));
+
+        await expect(service.addConsultationNote('app-1', 'doctor-user-1', noteInput)).rejects.toThrow(ConflictException);
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('cannot save a note before the appointment starts', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+
+        await expect(service.addConsultationNote('app-1', 'doctor-user-1', noteInput)).rejects.toThrow(BadRequestException);
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('saves the note and completes a CONFIRMED appointment in one transaction', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED', startTime: started() }));
+
+        const result = await service.addConsultationNote('app-1', 'doctor-user-1', noteInput);
+
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+        expect(result).toMatchObject({ diagnosis: 'Flu', recommendations: 'Rest and fluids' });
+        expect(mockPrisma.appointment.update).toHaveBeenCalledWith({
+          where: { id: 'app-1' },
+          data: { status: AppointmentStatus.COMPLETED },
+        });
+      });
+
+      it('saves the note on a COMPLETED appointment without changing its status', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED', startTime: started() }));
+
+        await service.addConsultationNote('app-1', 'doctor-user-1', noteInput);
+
+        expect(mockPrisma.consultationNote.upsert).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+      });
+
+      it('resets aiSummary on every save', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED', startTime: started() }));
+
+        await service.addConsultationNote('app-1', 'doctor-user-1', noteInput);
+
+        const args = mockPrisma.consultationNote.upsert.mock.calls[0][0];
+        expect(args.update.aiSummary).toBeNull();
+        expect(args.create.aiSummary).toBeNull();
+      });
+    });
+
+    describe('getConsultationNote', () => {
+      it('throws NotFound for an unknown appointment', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(null);
+
+        await expect(service.getConsultationNote('x', 'doctor-user-1')).rejects.toThrow(NotFoundException);
+      });
+
+      it('another user gets Forbidden', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+
+        await expect(service.getConsultationNote('app-1', 'someone-else')).rejects.toThrow(ForbiddenException);
+        expect(mockPrisma.consultationNote.findUnique).not.toHaveBeenCalled();
+      });
+
+      it('throws NotFound when the appointment has no note', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+        mockPrisma.consultationNote.findUnique.mockResolvedValue(null);
+
+        await expect(service.getConsultationNote('app-1', 'doctor-user-1')).rejects.toThrow(NotFoundException);
+      });
+
+      it('the doctor reads the full note', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+        mockPrisma.consultationNote.findUnique.mockResolvedValue(fullNote);
+
+        const result = await service.getConsultationNote('app-1', 'doctor-user-1');
+
+        expect(result).toHaveProperty('clinicalNotes', 'Private');
+        expect(mockPrisma.consultationNote.findUnique.mock.calls[0][0]).not.toHaveProperty('select');
+      });
+
+      it('the patient reads the note without clinicalNotes', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+        mockPrisma.consultationNote.findUnique.mockResolvedValue({ diagnosis: 'Flu', recommendations: 'Rest and fluids' });
+
+        await service.getConsultationNote('app-1', 'patient-1');
+
+        const { select } = mockPrisma.consultationNote.findUnique.mock.calls[0][0];
+        expect(select).toEqual({ diagnosis: true, recommendations: true, aiSummary: true, createdAt: true, updatedAt: true });
+        expect(select).not.toHaveProperty('clinicalNotes');
+      });
+    });
+
+    describe('deleteConsultationNote', () => {
+      it('throws NotFound for an unknown appointment', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(null);
+
+        await expect(service.deleteConsultationNote('x', 'doctor-user-1')).rejects.toThrow(NotFoundException);
+      });
+
+      it('the patient and another doctor cannot delete the note', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+
+        await expect(service.deleteConsultationNote('app-1', 'patient-1')).rejects.toThrow(ForbiddenException);
+        await expect(service.deleteConsultationNote('app-1', 'other-doctor')).rejects.toThrow(ForbiddenException);
+        expect(mockPrisma.consultationNote.delete).not.toHaveBeenCalled();
+      });
+
+      it('throws NotFound when there is no note', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+        mockPrisma.consultationNote.findUnique.mockResolvedValue(null);
+
+        await expect(service.deleteConsultationNote('app-1', 'doctor-user-1')).rejects.toThrow(NotFoundException);
+        expect(mockPrisma.consultationNote.delete).not.toHaveBeenCalled();
+      });
+
+      it('deletes the note and keeps the appointment status', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+        mockPrisma.consultationNote.findUnique.mockResolvedValue(fullNote);
+
+        await service.deleteConsultationNote('app-1', 'doctor-user-1');
+
+        expect(mockPrisma.consultationNote.delete).toHaveBeenCalledWith({ where: { appointmentId: 'app-1' } });
+        expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -204,6 +353,31 @@ describe('cancel and reschedule schemas', () => {
   });
 });
 
+describe('consultationNoteSchema', () => {
+  const valid = { diagnosis: 'Flu', recommendations: 'Rest and fluids' };
+
+  it('trims the fields and defaults clinicalNotes to an empty string', () => {
+    const result = consultationNoteSchema.parse({ diagnosis: '  Flu  ', recommendations: '  Rest and fluids ' });
+
+    expect(result).toEqual({ diagnosis: 'Flu', clinicalNotes: '', recommendations: 'Rest and fluids' });
+  });
+
+  it('enforces the length limits', () => {
+    expect(consultationNoteSchema.safeParse({ ...valid, diagnosis: ' a ' }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, diagnosis: 'a'.repeat(501) }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, diagnosis: 'a'.repeat(500) }).success).toBe(true);
+    expect(consultationNoteSchema.safeParse({ ...valid, recommendations: 'abcd' }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, recommendations: 'a'.repeat(5001) }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, recommendations: 'a'.repeat(5000) }).success).toBe(true);
+    expect(consultationNoteSchema.safeParse({ ...valid, clinicalNotes: 'a'.repeat(5001) }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, clinicalNotes: 'a'.repeat(5000) }).success).toBe(true);
+  });
+
+  it('rejects unknown fields', () => {
+    expect(consultationNoteSchema.safeParse({ ...valid, aiSummary: 'x' }).success).toBe(false);
+  });
+});
+
 describe('Patient appointment history', () => {
   it('scopes the query to the patient and selects only the patient-facing part of consultation notes', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
@@ -214,8 +388,21 @@ describe('Patient appointment history', () => {
 
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { patientId: 'patient-1' },
-      include: expect.objectContaining({ consultationNote: { select: { recommendations: true } } }),
+      include: expect.objectContaining({
+        consultationNote: { select: { diagnosis: true, recommendations: true, aiSummary: true, createdAt: true, updatedAt: true } },
+      }),
     }));
+  });
+
+  it('never selects clinicalNotes for the patient', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { appointment: { findMany } } as unknown as PrismaService;
+    const service = new AppointmentsService(prisma, {} as VideoService, {} as AppointmentNotificationsService);
+
+    await service.getPatientAppointments('patient-1');
+
+    const select = findMany.mock.calls[0][0].include.consultationNote.select;
+    expect(select).not.toHaveProperty('clinicalNotes');
   });
 });
 

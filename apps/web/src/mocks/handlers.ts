@@ -219,7 +219,7 @@ export interface MockAppointmentRecord {
   price: number
   videoRoomUrl?: string
   cancellationReason?: string
-  consultationNote?: { recommendations: string } | null
+  consultationNote?: { recommendations: string; diagnosis?: string; aiSummary?: string | null } | null
   doctor: typeof MOCK_DOCTORS[0]
   specialty: { id: string; name: string }
 }
@@ -278,7 +278,11 @@ function mockAppointments(): MockAppointmentRecord[] {
     {
       ...base, id: 'demo-completed', doctor, type: ConsultationType.IN_PERSON, status: AppointmentStatus.COMPLETED,
       startTime: at(-2880), endTime: at(-2850),
-      consultationNote: { recommendations: 'Revino la control la data stabilită împreună cu medicul.' },
+      consultationNote: {
+        diagnosis: 'Control de rutină',
+        recommendations: 'Revino la control la data stabilită împreună cu medicul.',
+        aiSummary: null,
+      },
     },
   ]
 }

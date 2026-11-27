@@ -16,7 +16,7 @@ export interface AppointmentItem extends AppointmentVideoDetails {
     name: string;
     description?: string | null;
   };
-  consultationNote?: { recommendations: string } | null;
+  consultationNote?: { recommendations: string; diagnosis?: string; aiSummary?: string | null } | null;
 }
 
 export interface CreateAppointmentPayload {
