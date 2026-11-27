@@ -3,6 +3,8 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
+  HttpCode,
   Body,
   Param,
   UseGuards,
@@ -16,7 +18,6 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
   UserRole,
   CreateAppointmentInput,
-  ConsultationNoteInput,
   createAppointmentSchema,
   consultationNoteSchema,
   cancelAppointmentSchema,
@@ -105,9 +106,24 @@ export class AppointmentsController {
   async addNotes(
     @Param('id') id: string,
     @CurrentUser('id') doctorUserId: string,
-    @Body() body: ConsultationNoteInput,
+    @Body() body: unknown,
   ) {
-    const validated = consultationNoteSchema.parse(body);
+    const validated = parseBody(consultationNoteSchema, body);
     return this.appointmentsService.addConsultationNote(id, doctorUserId, validated);
+  }
+
+  @Get(':id/notes')
+  @Roles(UserRole.DOCTOR, UserRole.PATIENT)
+  @ApiOperation({ summary: 'Citire notiță de consultație (medic: completă, pacient: fără notițe clinice)' })
+  async getNotes(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    return this.appointmentsService.getConsultationNote(id, userId);
+  }
+
+  @Delete(':id/notes')
+  @HttpCode(204)
+  @Roles(UserRole.DOCTOR)
+  @ApiOperation({ summary: 'Ștergere notiță de consultație (medic)' })
+  async deleteNotes(@Param('id') id: string, @CurrentUser('id') doctorUserId: string) {
+    await this.appointmentsService.deleteConsultationNote(id, doctorUserId);
   }
 }

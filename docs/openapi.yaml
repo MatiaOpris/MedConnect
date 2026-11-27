@@ -357,7 +357,10 @@ paths:
     post:
       tags: [Appointments]
       summary: Consultation note with recommendations (doctor)
-      description: The field recommendations is visible to the patient in the history, clinicalNotes stays private.
+      description: |
+        Create or update (one note per appointment). Only for a CONFIRMED or COMPLETED appointment that already started;
+        saving on a CONFIRMED one sets it to COMPLETED and resets aiSummary.
+        The patient sees diagnosis and recommendations, clinicalNotes stays private.
       parameters:
         - { $ref: '#/components/parameters/Id' }
       requestBody:
@@ -371,7 +374,37 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ConsultationNote' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Appointments]
+      summary: Read the consultation note (doctor or patient of the appointment)
+      description: The doctor gets the full note, the patient gets it without clinicalNotes.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: The note (full for the doctor, PatientConsultationNote for the patient)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ConsultationNote'
+                  - $ref: '#/components/schemas/PatientConsultationNote'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Appointments]
+      summary: Delete the consultation note (doctor of the appointment)
+      description: The appointment status does not change.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '204': { description: Note deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/pending-doctors:
     get:
       tags: [Admin]
@@ -575,14 +608,14 @@ components:
         price: { type: number, example: 180 }
         videoRoomUrl: { type: string, nullable: true, example: 'https://meet.jit.si/medconnect-3f2b8c1e-1731225600000' }
         cancellationReason: { type: string, nullable: true }
-        consultationNote: { $ref: '#/components/schemas/ConsultationNote' }
+        consultationNote: { $ref: '#/components/schemas/PatientConsultationNote' }
     ConsultationNoteInput:
       type: object
       required: [diagnosis, recommendations]
       properties:
-        diagnosis: { type: string, minLength: 2 }
-        clinicalNotes: { type: string }
-        recommendations: { type: string, minLength: 5 }
+        diagnosis: { type: string, minLength: 2, maxLength: 500 }
+        clinicalNotes: { type: string, maxLength: 5000 }
+        recommendations: { type: string, minLength: 5, maxLength: 5000 }
     ConsultationNote:
       type: object
       properties:
@@ -590,3 +623,16 @@ components:
         appointmentId: { type: string, format: uuid }
         diagnosis: { type: string, example: Stage 1 hypertension }
         recommendations: { type: string, example: Eat less salt and exercise 30 minutes a day. }
+        clinicalNotes: { type: string, description: 'Private, only the doctor sees it' }
+        aiSummary: { type: string, nullable: true, description: Reset to null on every save }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PatientConsultationNote:
+      type: object
+      description: 'What the patient sees, never clinicalNotes'
+      properties:
+        diagnosis: { type: string }
+        recommendations: { type: string }
+        aiSummary: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }

@@ -67,11 +67,17 @@ export const createAppointmentSchema = z.object({
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
 
-export const consultationNoteSchema = z.object({
-  diagnosis: z.string().min(2, 'Diagnosticul este obligatoriu'),
-  clinicalNotes: z.string().optional().default(''),
-  recommendations: z.string().min(5, 'Recomandările către pacient sunt obligatorii'),
-});
+export const consultationNoteSchema = z
+  .object({
+    diagnosis: z.string().trim().min(2, 'Diagnosticul este obligatoriu').max(500, 'Diagnosticul poate avea cel mult 500 de caractere'),
+    clinicalNotes: z.string().trim().max(5000, 'Notițele clinice pot avea cel mult 5000 de caractere').optional().default(''),
+    recommendations: z
+      .string()
+      .trim()
+      .min(5, 'Recomandările către pacient sunt obligatorii')
+      .max(5000, 'Recomandările pot avea cel mult 5000 de caractere'),
+  })
+  .strict();
 
 export type ConsultationNoteInput = z.infer<typeof consultationNoteSchema>;
 

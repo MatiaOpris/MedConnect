@@ -11,6 +11,15 @@ import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput,
 import { VideoService } from '../video/video.service';
 import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
 
+// What the patient may see from a note. clinicalNotes is never included.
+const PATIENT_NOTE_SELECT = {
+  diagnosis: true,
+  recommendations: true,
+  aiSummary: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -178,7 +187,7 @@ export class AppointmentsService {
           },
         },
         specialty: true,
-        consultationNote: { select: { recommendations: true } },
+        consultationNote: { select: PATIENT_NOTE_SELECT },
       },
     });
   }
@@ -236,20 +245,74 @@ export class AppointmentsService {
   ) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
 
-    return this.prisma.consultationNote.upsert({
-      where: { appointmentId: appointment.id },
-      update: {
-        diagnosis: data.diagnosis,
-        clinicalNotes: data.clinicalNotes,
-        recommendations: data.recommendations,
-      },
-      create: {
-        appointmentId: appointment.id,
-        diagnosis: data.diagnosis,
-        clinicalNotes: data.clinicalNotes,
-        recommendations: data.recommendations,
-      },
+    if (appointment.status !== AppointmentStatus.CONFIRMED && appointment.status !== AppointmentStatus.COMPLETED) {
+      throw new ConflictException(`A note cannot be saved because the appointment is ${appointment.status.toLowerCase()}.`);
+    }
+    if (appointment.startTime.getTime() > Date.now()) {
+      throw new BadRequestException('A note cannot be saved before the appointment starts.');
+    }
+
+    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset because the note changed
+    return this.prisma.$transaction(async (tx) => {
+      const note = await tx.consultationNote.upsert({
+        where: { appointmentId: appointment.id },
+        update: {
+          diagnosis: data.diagnosis,
+          clinicalNotes: data.clinicalNotes,
+          recommendations: data.recommendations,
+          aiSummary: null,
+        },
+        create: {
+          appointmentId: appointment.id,
+          diagnosis: data.diagnosis,
+          clinicalNotes: data.clinicalNotes,
+          recommendations: data.recommendations,
+          aiSummary: null,
+        },
+      });
+      if (appointment.status === AppointmentStatus.CONFIRMED) {
+        await tx.appointment.update({
+          where: { id: appointment.id },
+          data: { status: AppointmentStatus.COMPLETED },
+        });
+      }
+      return note;
     });
+  }
+
+  // The doctor of the appointment gets the full note, the patient gets it without clinicalNotes
+  async getConsultationNote(appointmentId: string, userId: string) {
+    const appointment = await this.prisma.appointment.findUnique({
+      where: { id: appointmentId },
+      include: { doctor: true },
+    });
+    if (!appointment) {
+      throw new NotFoundException('Programarea nu a fost găsită.');
+    }
+
+    const isDoctor = appointment.doctor.userId === userId;
+    if (!isDoctor && appointment.patientId !== userId) {
+      throw new ForbiddenException('Nu aveți permisiunea de a vedea această notiță.');
+    }
+
+    const note = await this.prisma.consultationNote.findUnique({
+      where: { appointmentId: appointment.id },
+      ...(isDoctor ? {} : { select: PATIENT_NOTE_SELECT }),
+    });
+    if (!note) {
+      throw new NotFoundException('Notița de consultație nu a fost găsită.');
+    }
+    return note;
+  }
+
+  // The appointment status stays as it is (the consultation took place)
+  async deleteConsultationNote(appointmentId: string, doctorUserId: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    const note = await this.prisma.consultationNote.findUnique({ where: { appointmentId: appointment.id } });
+    if (!note) {
+      throw new NotFoundException('Notița de consultație nu a fost găsită.');
+    }
+    await this.prisma.consultationNote.delete({ where: { appointmentId: appointment.id } });
   }
 
   private assertPending(status: AppointmentStatus, action: string) {
