@@ -7,6 +7,7 @@ import { PrismaService } from '../../database/prisma.service';
 const mockPrisma = {
   doctorProfile: { findUnique: jest.fn() },
   appointment: { findMany: jest.fn() },
+  doctorLeave: { findMany: jest.fn() },
 };
 
 const doctor = (overrides = {}) => ({
@@ -14,6 +15,7 @@ const doctor = (overrides = {}) => ({
   approvalStatus: 'APPROVED',
   weeklySchedules: [{ dayOfWeek: 'MONDAY', startTime: '08:00', endTime: '09:00', isBreak: false }],
   consultationTypes: [{ type: 'ONLINE', durationMinutes: 20 }],
+  breaks: [],
   ...overrides,
 });
 
@@ -26,6 +28,7 @@ describe('AvailabilityService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     mockPrisma.appointment.findMany.mockResolvedValue([]);
+    mockPrisma.doctorLeave.findMany.mockResolvedValue([]);
     const module = await Test.createTestingModule({
       providers: [AvailabilityService, { provide: PrismaService, useValue: mockPrisma }],
     }).compile();
@@ -72,6 +75,26 @@ describe('AvailabilityService', () => {
     const result = await service.getAvailability('doc-1', query);
 
     expect(result.slots.map((s) => s.status)).toEqual(['BUSY', 'FREE', 'FREE']);
+  });
+
+  it('returns no slots on a day when the doctor is on leave', async () => {
+    mockPrisma.doctorProfile.findUnique.mockResolvedValue(doctor());
+    mockPrisma.doctorLeave.findMany.mockResolvedValue([{ startDate: new Date('2099-01-01T00:00:00Z'), endDate: new Date('2099-01-10T00:00:00Z') }]);
+
+    const result = await service.getAvailability('doc-1', query);
+
+    expect(result.slots).toEqual([]);
+  });
+
+  it('does not offer the slots that touch a break of the doctor', async () => {
+    mockPrisma.doctorProfile.findUnique.mockResolvedValue(
+      doctor({ breaks: [{ dayOfWeek: 'MONDAY', startTime: '08:20', endTime: '08:40' }] }),
+    );
+
+    const result = await service.getAvailability('doc-1', query);
+
+    // 08:00-08:20 is fine, 08:20-08:40 is the break, 08:40-09:00 is fine
+    expect(result.slots).toHaveLength(2);
   });
 
   it('does not load cancelled or rejected appointments', async () => {
