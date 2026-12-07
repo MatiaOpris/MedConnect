@@ -109,6 +109,70 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Specialty' }
+    post:
+      tags: [Specialties]
+      summary: Add a specialty (admin)
+      description: The name must be unique, the letter case is ignored. A name that exists already returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80, example: Urologie }
+                description: { type: string, maxLength: 300, nullable: true }
+      responses:
+        '201':
+          description: Specialty created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Specialty' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/specialties/{id}:
+    patch:
+      tags: [Specialties]
+      summary: Edit a specialty (admin)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                description: { type: string, maxLength: 300, nullable: true }
+      responses:
+        '200':
+          description: Specialty updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Specialty' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Specialties]
+      summary: Delete a specialty (admin)
+      description: A specialty used by doctors or appointments cannot be deleted (409).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Specialty deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/doctors/me/weekly-schedule:
     get:
       tags: [Doctors]
