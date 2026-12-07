@@ -1,10 +1,11 @@
-import { Controller, Get, Patch, Param, Body, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Patch, Param, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { UserRole, DoctorApprovalStatus } from '@medconnect/shared';
+import { UserRole } from '@medconnect/shared';
+import { updateDoctorStatusSchema } from './admin.schema';
 
 @ApiTags('Admin')
 @Controller('admin')
@@ -23,9 +24,13 @@ export class AdminController {
   @ApiOperation({ summary: 'Aprobare sau suspendare cont de medic' })
   async updateDoctorStatus(
     @Param('id') id: string,
-    @Body('status') status: DoctorApprovalStatus,
+    @Body() body: unknown,
   ) {
-    return this.adminService.updateDoctorStatus(id, status);
+    const result = updateDoctorStatusSchema.safeParse(body);
+    if (!result.success) {
+      throw new BadRequestException(result.error.issues.map((issue) => issue.message));
+    }
+    return this.adminService.updateDoctorStatus(id, result.data.status);
   }
 
   @Get('dashboard/stats')
