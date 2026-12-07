@@ -1,5 +1,11 @@
 import { ConfigService } from '@nestjs/config';
-import { AppointmentNotificationsService, REMINDER_QUEUE, formatDateTime } from './appointment-notifications.service';
+import {
+  AppointmentNotificationsService,
+  REMINDER_QUEUE,
+  ReminderJobData,
+  formatDateTime,
+  reminderJobId,
+} from './appointment-notifications.service';
 import { PrismaService } from '../../database/prisma.service';
 import { EmailService } from './email.service';
 
@@ -70,12 +76,20 @@ describe('AppointmentNotificationsService', () => {
       expect(mockBoss.send).toHaveBeenCalledWith(
         REMINDER_QUEUE,
         { appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() },
-        { startAfter: new Date('2026-11-16T08:00:00Z'), singletonKey: `app-1:${start.getTime()}:24` },
+        {
+          startAfter: new Date('2026-11-16T08:00:00Z'),
+          singletonKey: `app-1:${start.getTime()}:24`,
+          id: reminderJobId(`app-1:${start.getTime()}:24`),
+        },
       );
       expect(mockBoss.send).toHaveBeenCalledWith(
         REMINDER_QUEUE,
         { appointmentId: 'app-1', hoursLeft: 1, startTime: start.toISOString() },
-        { startAfter: new Date('2026-11-17T07:00:00Z'), singletonKey: `app-1:${start.getTime()}:1` },
+        {
+          startAfter: new Date('2026-11-17T07:00:00Z'),
+          singletonKey: `app-1:${start.getTime()}:1`,
+          id: reminderJobId(`app-1:${start.getTime()}:1`),
+        },
       );
     });
 
@@ -142,6 +156,116 @@ describe('AppointmentNotificationsService', () => {
 
       await expect(service.handleReminder({ appointmentId: 'app-1', hoursLeft: 24, startTime: start.toISOString() }, now)).rejects.toThrow('smtp down');
     });
+  });
+});
+
+// Whole flow with an in-memory stand-in for pg-boss: confirmation -> jobs 24h/1h -> worker -> email.
+// The fake keeps the pg-boss rules the service relies on: a job runs once startAfter has passed,
+// and inserting a job whose id already exists does nothing (ON CONFLICT DO NOTHING).
+describe('reminders end to end (pg-boss mocked)', () => {
+  class FakeBoss {
+    jobs = new Map<string, { data: ReminderJobData; startAfter: Date; singletonKey: string; done: boolean }>();
+
+    async send(queue: string, data: ReminderJobData, options: { startAfter: Date; singletonKey: string; id: string }) {
+      expect(queue).toBe(REMINDER_QUEUE);
+      if (this.jobs.has(options.id)) return null;
+      this.jobs.set(options.id, { data, startAfter: options.startAfter, singletonKey: options.singletonKey, done: false });
+      return options.id;
+    }
+
+    // What the worker registered in onModuleInit does: handle every due job once
+    async runDue(service: AppointmentNotificationsService, now: Date) {
+      for (const job of this.jobs.values()) {
+        if (job.done || job.startAfter > now) continue;
+        job.done = true;
+        await service.handleReminder(job.data, now);
+      }
+    }
+  }
+
+  const record = { ...appointment(), status: 'PENDING' };
+  let boss: FakeBoss;
+  let service: AppointmentNotificationsService;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    Object.assign(record, appointment(), { status: 'PENDING' });
+    mockPrisma.appointment.findUnique.mockImplementation(async () => ({ ...record }));
+    boss = new FakeBoss();
+    service = new AppointmentNotificationsService(
+      new ConfigService({}),
+      mockPrisma as unknown as PrismaService,
+      mockEmail as unknown as EmailService,
+    );
+    (service as unknown as { boss: FakeBoss }).boss = boss;
+  });
+
+  const confirm = async (at: string) => {
+    record.status = 'CONFIRMED';
+    jest.useFakeTimers({ now: new Date(at), doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      await service.notifyConfirmed('app-1');
+    } finally {
+      jest.useRealTimers();
+    }
+  };
+  const remindersSent = () => mockEmail.sendAppointmentReminder.mock.calls.map(([, details]) => details.hoursLeft);
+
+  it('confirmation plans the 24h and 1h jobs and the worker sends each reminder at its time', async () => {
+    await confirm('2026-11-10T00:00:00Z');
+
+    expect(mockEmail.sendAppointmentConfirmation).toHaveBeenCalledTimes(1);
+    expect([...boss.jobs.values()].map((j) => [j.singletonKey, j.startAfter.toISOString()])).toEqual([
+      [`app-1:${start.getTime()}:24`, '2026-11-16T08:00:00.000Z'],
+      [`app-1:${start.getTime()}:1`, '2026-11-17T07:00:00.000Z'],
+    ]);
+
+    await boss.runDue(service, new Date('2026-11-16T07:59:00Z'));
+    expect(remindersSent()).toEqual([]);
+
+    await boss.runDue(service, new Date('2026-11-16T08:00:05Z'));
+    expect(remindersSent()).toEqual([24]);
+    expect(mockEmail.sendAppointmentReminder).toHaveBeenLastCalledWith(
+      'patient@example.com',
+      expect.objectContaining({ date: '17/11/2026', time: '10:00', videoUrl: 'https://video.example/room' }),
+    );
+
+    await boss.runDue(service, new Date('2026-11-17T07:00:05Z'));
+    expect(remindersSent()).toEqual([24, 1]);
+  });
+
+  it('a cancelled appointment gets no reminders', async () => {
+    await confirm('2026-11-10T00:00:00Z');
+    record.status = 'CANCELLED';
+
+    await boss.runDue(service, new Date('2026-11-17T07:30:00Z'));
+
+    expect(mockEmail.sendAppointmentReminder).not.toHaveBeenCalled();
+  });
+
+  it('reschedule + reconfirm: only the new slot is reminded', async () => {
+    await confirm('2026-11-10T00:00:00Z');
+    // patient moves it one day later (back to PENDING), the doctor confirms again
+    Object.assign(record, { startTime: new Date('2026-11-18T08:00:00Z'), status: 'PENDING' });
+    await confirm('2026-11-11T00:00:00Z');
+
+    await boss.runDue(service, new Date('2026-11-18T07:30:00Z'));
+
+    expect(boss.jobs.size).toBe(4);
+    expect(remindersSent()).toEqual([24, 1]);
+    expect(mockEmail.sendAppointmentReminder.mock.calls.every(([, d]) => d.date === '18/11/2026')).toBe(true);
+  });
+
+  it('moving the appointment away and back to the same slot does not send double reminders', async () => {
+    await confirm('2026-11-10T00:00:00Z');
+    Object.assign(record, { startTime: new Date('2026-11-18T08:00:00Z'), status: 'PENDING' });
+    await confirm('2026-11-11T00:00:00Z');
+    Object.assign(record, { startTime: start, status: 'PENDING' });
+    await confirm('2026-11-12T00:00:00Z');
+
+    await boss.runDue(service, new Date('2026-11-17T07:30:00Z'));
+
+    expect(remindersSent()).toEqual([24, 1]);
   });
 });
 

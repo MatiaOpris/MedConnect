@@ -1,9 +1,12 @@
 import { BadRequestException, Controller, Get, Put, Body, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
-import { updateProfileSchema } from '@medconnect/shared';
+import { updateProfileSchema, UserRole } from '@medconnect/shared';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { updateMedicalRecordSchema } from './medical-record.schema';
 
 @ApiTags('Utilizatori')
 @Controller('users')
@@ -31,11 +34,17 @@ export class UsersController {
   }
 
   @Put('medical-record')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.PATIENT)
   @ApiOperation({ summary: 'Actualizare dosar medical propriu (Pacient)' })
   async updateMedicalRecord(
     @CurrentUser('id') userId: string,
-    @Body() body: { allergies: string[]; chronicConditions: string[]; currentMedications: string[] },
+    @Body() body: unknown,
   ) {
-    return this.usersService.updateMedicalRecord(userId, body);
+    const result = updateMedicalRecordSchema.safeParse(body);
+    if (!result.success) {
+      throw new BadRequestException(result.error.issues.map((issue) => issue.message));
+    }
+    return this.usersService.updateMedicalRecord(userId, result.data);
   }
 }
