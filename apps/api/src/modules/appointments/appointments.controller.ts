@@ -119,6 +119,13 @@ export class AppointmentsController {
     return this.appointmentsService.getConsultationNote(id, userId);
   }
 
+  @Get(':id/patient-record')
+  @Roles(UserRole.DOCTOR)
+  @ApiOperation({ summary: 'Vizualizare dosar medical al pacientului din programare (medic)' })
+  async getPatientRecord(@Param('id') id: string, @CurrentUser('id') doctorUserId: string) {
+    return this.appointmentsService.getPatientMedicalRecord(id, doctorUserId);
+  }
+
   @Delete(':id/notes')
   @HttpCode(204)
   @Roles(UserRole.DOCTOR)

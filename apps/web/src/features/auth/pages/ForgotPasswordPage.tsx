@@ -47,7 +47,7 @@ export const ForgotPasswordPage: React.FC = () => {
       footer={
         <Link
           to="/login"
-          className="inline-flex items-center text-sm font-medium text-slate-600 hover:text-emerald-600 gap-1.5"
+          className="inline-flex items-center text-sm font-medium text-muted-foreground hover:text-emerald-600 gap-1.5"
         >
           <ArrowLeft className="h-4 w-4" /> Back to sign in
         </Link>
@@ -66,11 +66,11 @@ export const ForgotPasswordPage: React.FC = () => {
           <Alert variant="success" title="Request sent!">
             {successMessage}
           </Alert>
-          <div className="p-3 bg-slate-50 rounded-lg text-xs text-slate-500 border border-slate-200">
+          <div className="p-3 bg-muted rounded-lg text-xs text-muted-foreground border border-border">
             <strong>Demo / testing note:</strong> To test setting a new password, go directly to:{' '}
             <Link
               to="/reset-password?token=demo-token-123"
-              className="text-emerald-600 underline font-semibold ml-1"
+              className="text-emerald-600 dark:text-emerald-300 underline font-semibold ml-1"
             >
               Set New Password Screen
             </Link>

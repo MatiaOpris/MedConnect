@@ -343,6 +343,27 @@ export class AppointmentsService {
     return appointment;
   }
 
+  async getPatientMedicalRecord(appointmentId: string, doctorUserId: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+
+    const record = await this.prisma.medicalRecord.findUnique({
+      where: { patientId: appointment.patientId },
+      select: {
+        allergies: true,
+        chronicConditions: true,
+        currentMedications: true,
+        updatedAt: true,
+      },
+    });
+
+    return record ?? {
+      allergies: [],
+      chronicConditions: [],
+      currentMedications: [],
+      updatedAt: null,
+    };
+  }
+
   private async findAppointmentForDoctor(appointmentId: string, doctorUserId: string) {
     const appointment = await this.prisma.appointment.findUnique({
       where: { id: appointmentId },

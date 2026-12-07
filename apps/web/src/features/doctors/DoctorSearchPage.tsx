@@ -1,4 +1,5 @@
 import { useState, useDeferredValue } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Search, MapPin, Stethoscope, RotateCcw, SearchX, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
@@ -11,8 +12,9 @@ import { searchDoctors, getSpecialties } from './doctorProfileApi';
 const POPULAR_CITIES = ['București', 'Cluj-Napoca', 'Iași', 'Timișoara'];
 
 export function DoctorSearchPage() {
+  const [searchParams] = useSearchParams();
   const [queryInput, setQueryInput] = useState('');
-  const [selectedSpecialty, setSelectedSpecialty] = useState('');
+  const [selectedSpecialty, setSelectedSpecialty] = useState(() => searchParams.get('specialtyId') ?? '');
   const [cityInput, setCityInput] = useState('');
 
   const deferredQuery = useDeferredValue(queryInput);
@@ -94,7 +96,7 @@ export function DoctorSearchPage() {
                   id="search-specialty"
                   value={selectedSpecialty}
                   onChange={(e) => setSelectedSpecialty(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer"
                   aria-label="Filtru după specialitate"
                 >
                   <option value="">Toate specialitățile</option>
@@ -105,7 +107,7 @@ export function DoctorSearchPage() {
                   ))}
                 </select>
                 {isSpecialtiesError && (
-                  <p className="text-xs text-amber-600 mt-1">Specialitățile nu au putut fi încărcate dinamic.</p>
+                  <p className="text-xs text-amber-600 dark:text-amber-300 mt-1">Specialitățile nu au putut fi încărcate dinamic.</p>
                 )}
               </div>
             </div>
@@ -210,9 +212,9 @@ export function DoctorSearchPage() {
 
       {/* Error State */}
       {isError && !isLoading && (
-        <Card className="border-red-200 bg-red-50/50">
+        <Card className="border-red-200 dark:border-red-500/40 bg-red-50/50 dark:bg-red-500/15">
           <CardContent className="p-6 space-y-3 text-center sm:text-left">
-            <h3 className="font-semibold text-red-800">Eroare la căutarea medicilor</h3>
+            <h3 className="font-semibold text-red-800 dark:text-red-300">Eroare la căutarea medicilor</h3>
             <ErrorMessage>
               Nu am putut prelua lista de medici. Verificați conexiunea la rețea și încercați din nou.
             </ErrorMessage>

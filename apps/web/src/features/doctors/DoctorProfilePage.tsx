@@ -78,13 +78,13 @@ function DoctorDetails({ doctor }: { doctor: DoctorProfileDetails }) {
       {hasConsultations && (
         <section
           id="booking-calendar-section"
-          className="col-span-full border-t pt-8 space-y-4"
+          className="col-span-full min-w-0 border-t pt-8 space-y-4"
           aria-labelledby="booking-heading"
         >
           <h2 id="booking-heading" className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
             Calendar & Disponibilitate Consultații
           </h2>
-          <Card>
+          <Card className="min-w-0">
             <CardContent className="p-5 sm:p-6">
               <AppointmentCalendar doctor={doctor} />
             </CardContent>

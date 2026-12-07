@@ -12,10 +12,12 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
+import { MedicalRecordPage } from './features/profile/MedicalRecordPage';
 import { AppointmentVideoPage } from './features/appointments/AppointmentVideoPage';
 import { DoctorSchedulePage } from './features/appointments/DoctorSchedulePage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { DoctorSearchPage } from './features/doctors/DoctorSearchPage';
+import { AiTriagePage } from './features/ai/AiTriagePage';
 import { AppointmentsPage } from './features/appointments/AppointmentsPage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
@@ -137,16 +139,7 @@ export function App() {
 
             {/* Patient routes */}
             <Route path="/appointments" element={<AppointmentsPage />} />
-            <Route
-              path="/records"
-              element={
-                <RoleViewPage
-                  title="Medical Records"
-                  subtitle="Lab results, medical certificates, and diagnostic history"
-                  role="patient"
-                />
-              }
-            />
+            <Route path="/records" element={<MedicalRecordPage />} />
             <Route
               path="/prescriptions"
               element={
@@ -219,15 +212,7 @@ export function App() {
             {/* Other modules */}
             <Route path="/doctors/:id" element={<DoctorProfilePage />} />
             <Route path="/search" element={<DoctorSearchPage />} />
-            <Route
-              path="/ai-triage"
-              element={
-                <PlaceholderPage
-                  title="Triaj Asistat de AI"
-                  description="Endpoint & UI de triaj inteligent conform Issue #27 (disclaimer orientativ, fără date medicale PII)."
-                />
-              }
-            />
+            <Route path="/ai-triage" element={<AiTriagePage />} />
             <Route
               path="/admin"
               element={
