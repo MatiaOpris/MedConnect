@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { cancelAppointmentSchema, consultationNoteSchema, rescheduleAppointmentSchema } from '@medconnect/shared';
+import { aiSummarizeSchema, cancelAppointmentSchema, consultationNoteSchema, rescheduleAppointmentSchema } from '@medconnect/shared';
 import { AppointmentsService } from './appointments.service';
 import { AppointmentStatus, ConsultationType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -143,7 +143,27 @@ describe('AppointmentsService', () => {
         expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
       });
 
-      it('resets aiSummary on every save', async () => {
+      it('saves the aiSummary that is sent', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED', startTime: started() }));
+
+        await service.addConsultationNote('app-1', 'doctor-user-1', { ...noteInput, aiSummary: 'Edited summary' });
+
+        const args = mockPrisma.consultationNote.upsert.mock.calls[0][0];
+        expect(args.update.aiSummary).toBe('Edited summary');
+        expect(args.create.aiSummary).toBe('Edited summary');
+      });
+
+      it('resets aiSummary to null when it is missing or null', async () => {
+        mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED', startTime: started() }));
+
+        await service.addConsultationNote('app-1', 'doctor-user-1', { ...noteInput, aiSummary: null });
+
+        const args = mockPrisma.consultationNote.upsert.mock.calls[0][0];
+        expect(args.update.aiSummary).toBeNull();
+        expect(args.create.aiSummary).toBeNull();
+      });
+
+      it('resets aiSummary on every save without one', async () => {
         mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED', startTime: started() }));
 
         await service.addConsultationNote('app-1', 'doctor-user-1', noteInput);
@@ -374,7 +394,41 @@ describe('consultationNoteSchema', () => {
   });
 
   it('rejects unknown fields', () => {
-    expect(consultationNoteSchema.safeParse({ ...valid, aiSummary: 'x' }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, other: 'x' }).success).toBe(false);
+  });
+
+  it('accepts an optional aiSummary (trimmed, 1-2000 characters) or null', () => {
+    expect(consultationNoteSchema.parse(valid)).not.toHaveProperty('aiSummary');
+    expect(consultationNoteSchema.parse({ ...valid, aiSummary: '  Summary ' }).aiSummary).toBe('Summary');
+    expect(consultationNoteSchema.parse({ ...valid, aiSummary: null }).aiSummary).toBeNull();
+    expect(consultationNoteSchema.safeParse({ ...valid, aiSummary: '   ' }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, aiSummary: 'a'.repeat(2001) }).success).toBe(false);
+    expect(consultationNoteSchema.safeParse({ ...valid, aiSummary: 'a'.repeat(2000) }).success).toBe(true);
+  });
+});
+
+describe('aiSummarizeSchema', () => {
+  const appointmentId = '9d1f2a3b-4c5d-4e6f-8a7b-0c9d8e7f6a5b';
+
+  it('accepts only an appointment id, or a complete draft', () => {
+    expect(aiSummarizeSchema.safeParse({ appointmentId }).success).toBe(true);
+    expect(
+      aiSummarizeSchema.parse({ appointmentId, diagnosis: ' Flu ', recommendations: ' Rest and fluids ' }),
+    ).toEqual({ appointmentId, diagnosis: 'Flu', recommendations: 'Rest and fluids' });
+  });
+
+  it('rejects an incomplete draft', () => {
+    expect(aiSummarizeSchema.safeParse({ appointmentId, diagnosis: 'Flu' }).success).toBe(false);
+    expect(aiSummarizeSchema.safeParse({ appointmentId, recommendations: 'Rest and fluids' }).success).toBe(false);
+  });
+
+  it('rejects unknown fields, a non-UUID id and out-of-range draft fields', () => {
+    expect(aiSummarizeSchema.safeParse({ appointmentId, clinicalNotes: 'x' }).success).toBe(false);
+    expect(aiSummarizeSchema.safeParse({}).success).toBe(false);
+    expect(aiSummarizeSchema.safeParse({ appointmentId: 'abc' }).success).toBe(false);
+    expect(aiSummarizeSchema.safeParse({ appointmentId, diagnosis: 'a', recommendations: 'Rest and fluids' }).success).toBe(false);
+    expect(aiSummarizeSchema.safeParse({ appointmentId, diagnosis: 'Flu', recommendations: 'abcd' }).success).toBe(false);
+    expect(aiSummarizeSchema.safeParse({ appointmentId, diagnosis: 'a'.repeat(501), recommendations: 'Rest and fluids' }).success).toBe(false);
   });
 });
 

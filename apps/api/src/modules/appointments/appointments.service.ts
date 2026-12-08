@@ -253,7 +253,7 @@ export class AppointmentsService {
       throw new BadRequestException('A note cannot be saved before the appointment starts.');
     }
 
-    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset because the note changed
+    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset to null unless the request carries one (a stale summary must not survive an edit)
     return this.prisma.$transaction(async (tx) => {
       const note = await tx.consultationNote.upsert({
         where: { appointmentId: appointment.id },
@@ -261,14 +261,14 @@ export class AppointmentsService {
           diagnosis: data.diagnosis,
           clinicalNotes: data.clinicalNotes,
           recommendations: data.recommendations,
-          aiSummary: null,
+          aiSummary: data.aiSummary ?? null,
         },
         create: {
           appointmentId: appointment.id,
           diagnosis: data.diagnosis,
           clinicalNotes: data.clinicalNotes,
           recommendations: data.recommendations,
-          aiSummary: null,
+          aiSummary: data.aiSummary ?? null,
         },
       });
       if (appointment.status === AppointmentStatus.CONFIRMED) {
