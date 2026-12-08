@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { MedicalRecordsModule } from '../medical-records/medical-records.module';
 import { DoctorsService } from './doctors.service';
 import { DoctorsController } from './doctors.controller';
 import { AvailabilityController } from './availability.controller';
@@ -12,8 +13,10 @@ import { ConsultationTypesService } from './consultation-types.service';
 
 import { WeeklyScheduleController } from './weekly-schedule.controller';
 import { WeeklyScheduleService } from './weekly-schedule.service';
+import { DoctorPatientsController } from './doctor-patients.controller';
 
 @Module({
+  imports: [MedicalRecordsModule],
   controllers: [
     DoctorProfileController,
     DoctorsController,
@@ -21,6 +24,7 @@ import { WeeklyScheduleService } from './weekly-schedule.service';
     ConsultationTypesController,
     WeeklyScheduleController,
     AvailabilityController,
+    DoctorPatientsController,
   ],
   providers: [
     DoctorsService,
