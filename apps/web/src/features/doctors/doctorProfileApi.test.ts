@@ -48,6 +48,44 @@ describe('searchDoctors', () => {
   });
 });
 
+describe('searchDoctors consultationType', () => {
+  it('sends consultationType only when set', async () => {
+    const urls: URL[] = [];
+    server.use(
+      http.get('/api/doctors/search', ({ request }) => {
+        urls.push(new URL(request.url));
+        return HttpResponse.json({ data: [], meta: { total: 0, page: 1, limit: 10, totalPages: 0 } });
+      }),
+    );
+
+    await searchDoctors({ consultationType: 'ONLINE' });
+    await searchDoctors({});
+
+    expect(urls[0].searchParams.get('consultationType')).toBe('ONLINE');
+    expect(urls[1].searchParams.has('consultationType')).toBe(false);
+  });
+
+  it('offline fallback filters by consultation type before paginating', async () => {
+    server.use(http.get('/api/doctors/search', () => HttpResponse.error()));
+    const onlineOnly = {
+      ...FALLBACK_DOCTORS[0],
+      id: 'doc-online-only',
+      consultationTypes: [{ type: 'ONLINE' as const, durationMinutes: 15, price: 100 }],
+    };
+    FALLBACK_DOCTORS.push(onlineOnly);
+    try {
+      const online = await searchDoctors({ consultationType: 'ONLINE' });
+      const inPerson = await searchDoctors({ consultationType: 'IN_PERSON' });
+
+      expect(online.meta.total).toBe(FALLBACK_DOCTORS.length);
+      expect(inPerson.meta.total).toBe(FALLBACK_DOCTORS.length - 1);
+      expect(inPerson.data.some((d) => d.id === 'doc-online-only')).toBe(false);
+    } finally {
+      FALLBACK_DOCTORS.pop();
+    }
+  });
+});
+
 describe('sortDoctorsByName', () => {
   const d = (id: string, firstName: string, lastName: string) => ({ id, user: { firstName, lastName } });
 

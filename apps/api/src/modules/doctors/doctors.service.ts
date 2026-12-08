@@ -11,7 +11,7 @@ export class DoctorsService {
   constructor(private prisma: PrismaService) {}
 
   async searchDoctors(filters: Omit<DoctorSearchInput, 'sort'> & { sort?: DoctorSearchInput['sort'] }) {
-    const { query, specialtyId, city, page = 1, limit = 10, sort = 'name_asc' } = filters;
+    const { query, specialtyId, city, consultationType, page = 1, limit = 10, sort = 'name_asc' } = filters;
     const skip = (page - 1) * limit;
     const direction = sort === 'name_desc' ? 'desc' : 'asc';
 
@@ -30,6 +30,10 @@ export class DoctorsService {
       where.specialties = {
         some: { specialtyId: specialtyFilter },
       };
+    }
+
+    if (consultationType) {
+      where.consultationTypes = { some: { type: consultationType } };
     }
 
     // Fiecare cuvânt din căutare trebuie să se regăsească în prenume, nume sau clinică,

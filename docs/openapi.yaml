@@ -163,16 +163,105 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/me/consultation-types:
+    get:
+      tags: [Doctors]
+      summary: Consultation types of the logged in doctor (task #101)
+      description: Role DOCTOR only. Sorted by type.
+      responses:
+        '200':
+          description: Consultation types with duration and price
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConsultationTypeRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Doctors]
+      summary: Add a consultation type
+      description: Role DOCTOR only. A doctor has at most one entry per type (409 when it already exists).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, durationMinutes, price]
+              properties:
+                type: { $ref: '#/components/schemas/ConsultationType' }
+                durationMinutes: { type: integer, minimum: 5, maximum: 240, example: 30 }
+                price: { type: number, minimum: 0, maximum: 100000, example: 250 }
+      responses:
+        '201':
+          description: The created consultation type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsultationTypeRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/consultation-types/{id}:
+    put:
+      tags: [Doctors]
+      summary: Update duration and/or price of a consultation type
+      description: Role DOCTOR only, own types only. Existing appointments keep their interval; the new duration applies to future ones.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                durationMinutes: { type: integer, minimum: 5, maximum: 240, example: 45 }
+                price: { type: number, minimum: 0, maximum: 100000, example: 300 }
+      responses:
+        '200':
+          description: The updated consultation type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsultationTypeRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Doctors]
+      summary: Delete a consultation type
+      description: Role DOCTOR only, own types only. Refused with 409 while there are upcoming pending or confirmed appointments of that type.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/doctors/search:
     get:
       tags: [Doctors]
-      summary: Search approved doctors (specialty, name, city)
+      summary: Search approved doctors (specialty, name, city, consultation type)
       description: Doctors that are not approved or are suspended never show up in the results.
       security: []
       parameters:
         - { name: query, in: query, schema: { type: string }, description: Doctor or clinic name }
         - { name: specialtyId, in: query, schema: { type: string } }
         - { name: city, in: query, schema: { type: string } }
+        - { name: consultationType, in: query, schema: { $ref: '#/components/schemas/ConsultationType' }, description: 'Only doctors offering this consultation type. Combined with the other filters (AND) before pagination. Omitted or empty means no filter; any other value is rejected with 400.' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
         - { name: sort, in: query, schema: { type: string, enum: [name_asc, name_desc], default: name_asc }, description: 'Sort by last name, then first name; ties are broken by id ascending so pages are stable' }
@@ -547,6 +636,15 @@ components:
         type: { $ref: '#/components/schemas/ConsultationType' }
         durationMinutes: { type: integer, example: 30 }
         price: { type: number, example: 250 }
+    ConsultationTypeRecord:
+      type: object
+      required: [id, doctorId, type, durationMinutes, price]
+      properties:
+        id: { type: string, format: uuid }
+        doctorId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/ConsultationType' }
+        durationMinutes: { type: integer, minimum: 5, maximum: 240, example: 30 }
+        price: { type: string, example: '250', description: 'Decimal(10,2) serialized as a string by Prisma' }
     DoctorProfile:
       type: object
       required: [id, clinicName, city, approvalStatus]

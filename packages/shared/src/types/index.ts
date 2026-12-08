@@ -54,6 +54,7 @@ export interface DoctorSearchQuery {
   query?: string;
   specialtyId?: string;
   city?: string;
+  consultationType?: ConsultationType;
   page?: number;
   limit?: number;
   sort?: DoctorSearchSort;

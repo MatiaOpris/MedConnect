@@ -29,4 +29,24 @@ describe('doctorSearchSchema', () => {
   it('respinge sort invalid', () => {
     expect(messages({ sort: 'rating' })).toEqual(['Sortarea trebuie să fie name_asc sau name_desc']);
   });
+
+  describe('consultationType', () => {
+    it.each(['IN_PERSON', 'ONLINE'])('acceptă %s', (value) => {
+      expect(doctorSearchSchema.parse({ consultationType: value }).consultationType).toBe(value);
+    });
+
+    it('șirul gol devine undefined', () => {
+      expect(doctorSearchSchema.parse({ consultationType: '' }).consultationType).toBeUndefined();
+    });
+
+    it('lipsa parametrului lasă consultationType undefined', () => {
+      expect(doctorSearchSchema.parse({}).consultationType).toBeUndefined();
+    });
+
+    it.each(['VIDEO', 'online'])('respinge %s cu mesaj în română', (value) => {
+      expect(messages({ consultationType: value })).toEqual([
+        'Tipul consultației trebuie să fie IN_PERSON sau ONLINE',
+      ]);
+    });
+  });
 });

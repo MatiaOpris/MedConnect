@@ -374,6 +374,8 @@ export const handlers = [
     const specialtyId = (url.searchParams.get('specialtyId') || '').trim()
     const city = (url.searchParams.get('city') || '').toLowerCase().trim()
 
+    const consultationType = url.searchParams.get('consultationType')
+
     let filtered = [...MOCK_DOCTORS]
 
     if (query) {
@@ -394,6 +396,10 @@ export const handlers = [
 
     if (city) {
       filtered = filtered.filter((doc) => doc.city.toLowerCase().includes(city))
+    }
+
+    if (consultationType === 'ONLINE' || consultationType === 'IN_PERSON') {
+      filtered = filtered.filter((doc) => doc.consultationTypes.some((t) => t.type === consultationType))
     }
 
     const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1)
