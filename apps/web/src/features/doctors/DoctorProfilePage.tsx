@@ -6,10 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { ApiError } from '@/services/api';
-import { getDoctorProfile, type DoctorProfileDetails } from './doctorProfileApi';
+import { consultationLabels, getDoctorProfile, type DoctorProfileDetails } from './doctorProfileApi';
 import { AppointmentCalendar } from '../appointments/components/AppointmentCalendar';
 
-const consultationLabels = { ONLINE: 'Online', IN_PERSON: 'La cabinet' };
 const priceFormat = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 2 });
 
 function DoctorDetails({ doctor }: { doctor: DoctorProfileDetails }) {

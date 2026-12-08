@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { DoctorCard } from './components/DoctorCard';
 import type { DoctorSearchSort } from '@medconnect/shared';
-import { searchDoctors, getSpecialties } from './doctorProfileApi';
+import { consultationLabels, searchDoctors, getSpecialties, type ConsultationTypeValue } from './doctorProfileApi';
 
 const POPULAR_CITIES = ['București', 'Cluj-Napoca', 'Iași', 'Timișoara'];
 
@@ -15,6 +15,7 @@ export function DoctorSearchPage() {
   const [queryInput, setQueryInput] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
   const [cityInput, setCityInput] = useState('');
+  const [consultationType, setConsultationType] = useState<ConsultationTypeValue | ''>('');
   const [sort, setSort] = useState<DoctorSearchSort>('name_asc');
   const [page, setPage] = useState(1);
 
@@ -36,12 +37,13 @@ export function DoctorSearchPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['doctors-search', deferredQuery, selectedSpecialty, deferredCity, sort, page],
+    queryKey: ['doctors-search', deferredQuery, selectedSpecialty, deferredCity, consultationType, sort, page],
     queryFn: () =>
       searchDoctors({
         query: deferredQuery || undefined,
         specialtyId: selectedSpecialty || undefined,
         city: deferredCity || undefined,
+        consultationType: consultationType || undefined,
         sort,
         page,
       }),
@@ -51,12 +53,13 @@ export function DoctorSearchPage() {
   const doctors = searchResponse?.data ?? [];
   const totalCount = searchResponse?.meta?.total ?? doctors.length;
   const totalPages = searchResponse?.meta?.totalPages ?? 1;
-  const hasActiveFilters = Boolean(queryInput || selectedSpecialty || cityInput);
+  const hasActiveFilters = Boolean(queryInput || selectedSpecialty || cityInput || consultationType);
 
   const handleResetFilters = () => {
     setQueryInput('');
     setSelectedSpecialty('');
     setCityInput('');
+    setConsultationType('');
     setPage(1);
   };
 
@@ -75,7 +78,7 @@ export function DoctorSearchPage() {
       {/* Filter Controls Card */}
       <Card className="border shadow-sm">
         <CardContent className="p-4 sm:p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Search by doctor name */}
             <div>
               <label htmlFor="search-name" className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5">
@@ -141,6 +144,27 @@ export function DoctorSearchPage() {
                 leftIcon={<MapPin className="h-4 w-4" />}
                 aria-label="Filtru după oraș"
               />
+            </div>
+
+            {/* Consultation type filter */}
+            <div>
+              <label htmlFor="search-consultation-type" className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5">
+                Tip consultație
+              </label>
+              <select
+                id="search-consultation-type"
+                value={consultationType}
+                onChange={(e) => {
+                  setConsultationType(e.target.value as ConsultationTypeValue | '');
+                  setPage(1);
+                }}
+                className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer"
+                aria-label="Filtru după tip consultație"
+              >
+                <option value="">Toate tipurile</option>
+                <option value="ONLINE">{consultationLabels.ONLINE}</option>
+                <option value="IN_PERSON">{consultationLabels.IN_PERSON}</option>
+              </select>
             </div>
           </div>
 

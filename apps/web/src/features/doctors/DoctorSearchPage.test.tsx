@@ -177,6 +177,30 @@ describe('DoctorSearchPage', () => {
       });
     });
 
+    it('sends the selected consultation type, resets the page and clears it on reset', async () => {
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Următor' }));
+      expect(await screen.findByText('Pagina 2 din 2')).toBeInTheDocument();
+      expect(requests.at(-1)?.searchParams.has('consultationType')).toBe(false);
+
+      const select = screen.getByLabelText('Filtru după tip consultație');
+      await user.selectOptions(select, 'IN_PERSON');
+
+      await waitFor(() => {
+        expect(requests.at(-1)?.searchParams.get('consultationType')).toBe('IN_PERSON');
+        expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
+      });
+
+      await user.click(screen.getByRole('button', { name: /resetează filtrele/i }));
+
+      expect(select).toHaveValue('');
+      await waitFor(() => {
+        expect(requests.at(-1)?.searchParams.has('consultationType')).toBe(false);
+      });
+    });
+
     it('hides pagination when everything fits one page', async () => {
       server.use(
         http.get('/api/doctors/search', () =>

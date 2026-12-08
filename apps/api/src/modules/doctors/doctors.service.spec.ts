@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DoctorApprovalStatus } from '@prisma/client';
+import { ConsultationType } from '@medconnect/shared';
 import { DoctorsService } from './doctors.service';
 import { PrismaService } from '../../database/prisma.service';
 
@@ -161,5 +162,30 @@ describe('DoctorsService.searchDoctors', () => {
 
     expect(lastFindManyArgs()).toMatchObject({ skip: 8, take: 2 });
     expect(result.meta).toEqual({ total: 3, page: 5, limit: 2, totalPages: 2 });
+  });
+
+  it('filtrează după tipul de consultație, combinat cu celelalte filtre', async () => {
+    await service.searchDoctors({
+      consultationType: ConsultationType.ONLINE,
+      city: 'cluj',
+      specialtyId: 'spec-1',
+      query: 'ion',
+      page: 1,
+      limit: 10,
+    });
+
+    const expected = expect.objectContaining({
+      consultationTypes: { some: { type: 'ONLINE' } },
+      city: { contains: 'cluj', mode: 'insensitive' },
+      specialties: { some: { specialtyId: 'spec-1' } },
+    });
+    expect(lastFindManyArgs().where).toEqual(expected);
+    expect(mockPrisma.doctorProfile.count).toHaveBeenCalledWith({ where: expected });
+  });
+
+  it('fără tip de consultație, where nu conține consultationTypes', async () => {
+    await service.searchDoctors({ city: 'cluj', page: 1, limit: 10 });
+
+    expect(lastFindManyArgs().where).not.toHaveProperty('consultationTypes');
   });
 });

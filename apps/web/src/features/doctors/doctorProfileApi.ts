@@ -40,10 +40,18 @@ export interface SpecialtyItem {
   description?: string | null;
 }
 
+export type ConsultationTypeValue = 'ONLINE' | 'IN_PERSON';
+
+export const consultationLabels: Record<ConsultationTypeValue, string> = {
+  ONLINE: 'Online',
+  IN_PERSON: 'La cabinet',
+};
+
 export interface DoctorSearchParams {
   query?: string;
   specialtyId?: string;
   city?: string;
+  consultationType?: ConsultationTypeValue;
   page?: number;
   limit?: number;
   sort?: DoctorSearchSort;
@@ -180,6 +188,7 @@ export async function searchDoctors(params: DoctorSearchParams = {}): Promise<Do
   if (params.query?.trim()) queryParts.push(`query=${encodeURIComponent(params.query.trim())}`);
   if (params.specialtyId?.trim()) queryParts.push(`specialtyId=${encodeURIComponent(params.specialtyId.trim())}`);
   if (params.city?.trim()) queryParts.push(`city=${encodeURIComponent(params.city.trim())}`);
+  if (params.consultationType) queryParts.push(`consultationType=${encodeURIComponent(params.consultationType)}`);
   if (params.page) queryParts.push(`page=${params.page}`);
   if (params.limit) queryParts.push(`limit=${params.limit}`);
   if (params.sort) queryParts.push(`sort=${encodeURIComponent(params.sort)}`);
@@ -213,6 +222,11 @@ export async function searchDoctors(params: DoctorSearchParams = {}): Promise<Do
 
     if (city) {
       filtered = filtered.filter((d) => d.city.toLowerCase().includes(city));
+    }
+
+    if (params.consultationType) {
+      const wanted = params.consultationType;
+      filtered = filtered.filter((d) => d.consultationTypes.some((t) => t.type === wanted));
     }
 
     const page = params.page ?? 1;

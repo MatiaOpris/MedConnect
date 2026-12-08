@@ -143,6 +143,14 @@ export const doctorSearchSchema = z.object({
   query: z.string().optional(),
   specialtyId: z.string().optional(),
   city: z.string().optional(),
+  consultationType: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .nativeEnum(ConsultationType, {
+        errorMap: () => ({ message: 'Tipul consultației trebuie să fie IN_PERSON sau ONLINE' }),
+      })
+      .optional(),
+  ),
   page: z.coerce
     .number({ invalid_type_error: 'Pagina trebuie să fie un număr întreg mai mare sau egal cu 1' })
     .int('Pagina trebuie să fie un număr întreg mai mare sau egal cu 1')
