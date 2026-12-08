@@ -27,6 +27,20 @@ enum AppointmentStatus {
   COMPLETED
 }
 
+enum PaymentStatus {
+  METHOD_REQUIRED
+  AWAITING_APPROVAL
+  PAYMENT_DUE_AT_CLINIC
+  PROCESSING
+  REQUIRES_ACTION
+  PAID
+  PAYMENT_FAILED
+  REFUND_PENDING
+  REFUNDED
+  REFUND_FAILED
+  NOT_CHARGED
+}
+
 enum ConsultationType {
   IN_PERSON
   ONLINE
@@ -51,6 +65,7 @@ model User {
   phoneNumber  String?  @map("phone_number")
   role         Role     @default(PATIENT)
   gdprConsent  Boolean  @default(false) @map("gdpr_consent")
+  stripeCustomerId String? @unique @map("stripe_customer_id")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -145,6 +160,19 @@ model Appointment {
   startTime          DateTime          @map("start_time")
   endTime            DateTime          @map("end_time")
   price              Decimal          @db.Decimal(10, 2)
+  currency           String            @default("ron") @db.VarChar(3)
+  paymentStatus      PaymentStatus     @default(NOT_CHARGED) @map("payment_status")
+  stripePaymentMethodId String?         @map("stripe_payment_method_id")
+  paymentCardBrand    String?           @map("payment_card_brand")
+  paymentCardLast4    String?           @map("payment_card_last4") @db.VarChar(4)
+  stripeSetupIntentId String?           @map("stripe_setup_intent_id")
+  stripePaymentIntentId String?         @map("stripe_payment_intent_id")
+  stripeRefundId     String?            @map("stripe_refund_id")
+  doctorApprovedAt   DateTime?           @map("doctor_approved_at")
+  paymentAttempt     Int                 @default(0) @map("payment_attempt")
+  paymentMarkedPaidBy String?            @map("payment_marked_paid_by")
+  paymentMarkedPaidAt DateTime?          @map("payment_marked_paid_at")
+  paymentUpdatedAt   DateTime?           @map("payment_updated_at")
   videoRoomUrl       String?           @map("video_room_url")
   cancellationReason String?           @map("cancellation_reason")
   createdAt          DateTime          @default(now()) @map("created_at")
@@ -161,6 +189,14 @@ model Appointment {
   @@index([patientId, startTime])
   @@index([doctorId, startTime])
   @@map("appointments")
+}
+
+model StripeWebhookEvent {
+  id        String   @id // Stripe event ID; makes webhook retries idempotent
+  type      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("stripe_webhook_events")
 }
 
 model ConsultationNote {

@@ -1,4 +1,6 @@
 import { fetchApi } from '@/services/api';
+import { PaymentStatus } from '@medconnect/shared';
+import type { PaymentSetupIntentResponse } from '@medconnect/shared';
 import type { DoctorProfileDetails } from '../doctors/doctorProfileApi';
 import type { AppointmentVideoDetails } from './appointmentVideo';
 
@@ -9,6 +11,13 @@ export interface AppointmentItem extends AppointmentVideoDetails {
   doctorId: string;
   specialtyId: string;
   price: number | string;
+  createdAt?: string;
+  currency: string;
+  paymentStatus: `${PaymentStatus}`;
+  stripePaymentIntentId?: string | null;
+  paymentCardBrand?: string | null;
+  paymentCardLast4?: string | null;
+  paymentUpdatedAt?: string | null;
   cancellationReason?: string | null;
   doctor: DoctorProfileDetails;
   specialty: {
@@ -24,6 +33,23 @@ export interface CreateAppointmentPayload {
   specialtyId: string;
   type: ConsultationType;
   startTime: string;
+  setupIntentId?: string;
+}
+
+export function createPaymentSetupIntent() {
+  return fetchApi<PaymentSetupIntentResponse>('/payments/setup-intent', { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function retryAppointmentPayment(id: string) {
+  return fetchApi<AppointmentItem & { clientSecret?: string | null; publishableKey?: string }>(`/appointments/${encodeURIComponent(id)}/payment-retry`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export function replaceAppointmentPaymentMethod(id: string, setupIntentId: string) {
+  return fetchApi<AppointmentItem>(`/appointments/${encodeURIComponent(id)}/payment-method`, { method: 'POST', body: JSON.stringify({ setupIntentId }) });
+}
+
+export function cancelDoctorAppointment(id: string, token: string | null) {
+  return fetchApi<AppointmentItem>(`/appointments/${encodeURIComponent(id)}/doctor-cancel`, { method: 'PATCH', headers: token ? { Authorization: `Bearer ${token}` } : undefined, body: JSON.stringify({}) });
 }
 
 export function getPatientAppointments(token: string | null) {

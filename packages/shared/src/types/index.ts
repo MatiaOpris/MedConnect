@@ -1,4 +1,4 @@
-import { UserRole, DoctorApprovalStatus, AppointmentStatus, ConsultationType, DayOfWeek } from '../enums/index';
+import { UserRole, DoctorApprovalStatus, AppointmentStatus, ConsultationType, DayOfWeek, PaymentStatus } from '../enums/index';
 
 export interface User {
   id: string;
@@ -23,6 +23,13 @@ export interface ConsultationTypeConfig {
   type: ConsultationType;
   durationMinutes: number;
   price: number;
+  currency?: string;
+  paymentStatus?: PaymentStatus;
+  stripePaymentIntentId?: string | null;
+  paymentCardBrand?: string | null;
+  paymentCardLast4?: string | null;
+  paymentUpdatedAt?: string | null;
+  doctorApprovedAt?: string | null;
 }
 
 export interface WeeklyScheduleSlot {
@@ -75,6 +82,12 @@ export interface Appointment {
   createdAt: string;
   updatedAt: string;
   consultationNote?: ConsultationNote;
+}
+
+export interface PaymentSetupIntentResponse {
+  setupIntentId: string;
+  clientSecret: string;
+  publishableKey: string;
 }
 
 export interface ConsultationNote {

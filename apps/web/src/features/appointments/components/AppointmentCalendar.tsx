@@ -1,12 +1,16 @@
 import { useState, useMemo } from 'react';
+import { loadStripe, type Stripe } from '@stripe/stripe-js';
+import { CardNumberElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Calendar as CalendarIcon, Clock, CheckCircle2, AlertCircle, Video, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { PaymentCardFields } from './PaymentCardFields';
 import type { DoctorProfileDetails } from '../../doctors/doctorProfileApi';
 import {
   createAppointment,
+  createPaymentSetupIntent,
   rescheduleAppointment,
   type AppointmentItem,
   type ConsultationType,
@@ -36,6 +40,32 @@ interface TimeSlot {
   isAvailable: boolean;
 }
 
+function CardSetupForm({ clientSecret, onComplete, onCancel }: { clientSecret: string; onComplete: (id: string) => void; onCancel: () => void }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    if (!stripe || !elements) return;
+    setBusy(true); setError('');
+    const card = elements.getElement(CardNumberElement);
+    if (!card) { setBusy(false); setError('Introduceți datele cardului.'); return; }
+    const result = await stripe.confirmCardSetup(clientSecret, { payment_method: { card } });
+    setBusy(false);
+    if (result.error) { setError(result.error.message || 'Metoda de plată nu a putut fi salvată.'); return; }
+    onComplete(result.setupIntent.id);
+  };
+  return <div className="min-w-0 space-y-4 rounded-lg border border-border bg-background p-4" aria-label="Metodă de plată">
+    <div className="space-y-1">
+      <h3 className="font-semibold text-foreground">Adăugați un card</h3>
+      <p className="text-sm text-muted-foreground">Cardul va fi debitat după aprobarea programării.</p>
+    </div>
+    <PaymentCardFields />
+    {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+    <div className="flex flex-wrap gap-2"><Button onClick={() => void save()} disabled={!stripe || busy}>{busy ? 'Se verifică…' : 'Salvează cardul'}</Button><Button variant="outline" onClick={onCancel} disabled={busy}>Înapoi</Button></div>
+  </div>;
+}
+
 const DAY_NAMES = ['DUMINICĂ', 'LUNI', 'MARȚI', 'MIERCURI', 'JOI', 'VINERI', 'SÂMBĂTĂ'] as const;
 const DAY_KEYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'] as const;
 
@@ -57,6 +87,7 @@ export function AppointmentCalendar({
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [bookedAppointment, setBookedAppointment] = useState<AppointmentItem | null>(null);
+  const [paymentSetup, setPaymentSetup] = useState<{ clientSecret: string; stripe: Promise<Stripe | null> } | null>(null);
 
   // Generate next 7 days starting from tomorrow
   const availableDays: DayOption[] = useMemo(() => {
@@ -140,7 +171,7 @@ export function AppointmentCalendar({
 
   // Booking / Rescheduling mutation
   const bookingMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ setupIntentId }: { setupIntentId?: string } = {}) => {
       if (!selectedSlot) throw new Error('Vă rugăm să alegeți un interval orar.');
 
       if (reschedulingAppointmentId) {
@@ -152,6 +183,7 @@ export function AppointmentCalendar({
         specialtyId: selectedSpecialtyId || doctor.specialties[0]?.specialty?.id || '',
         type: selectedType,
         startTime: selectedSlot.dateTime.toISOString(),
+        ...(setupIntentId ? { setupIntentId } : {}),
       });
     },
     onSuccess: (data) => {
@@ -164,6 +196,16 @@ export function AppointmentCalendar({
       setErrorMessage(msg);
     },
   });
+
+  const startBooking = async () => {
+    setErrorMessage(null);
+    if (reschedulingAppointmentId || selectedType === 'IN_PERSON') { bookingMutation.mutate({}); return; }
+    try {
+      const setup = await createPaymentSetupIntent();
+      if (!setup.publishableKey?.startsWith('pk_test_')) throw new Error('Plățile cu cardul nu sunt disponibile momentan.');
+      setPaymentSetup({ clientSecret: setup.clientSecret, stripe: loadStripe(setup.publishableKey) });
+    } catch { setErrorMessage('Nu s-a putut pregăti formularul de plată. Încercați din nou.'); }
+  };
 
   const handleDaySelect = (index: number) => {
     setSelectedDateIndex(index);
@@ -409,6 +451,8 @@ export function AppointmentCalendar({
                 </span>
               </div>
             </div>
+            <p className="text-sm font-semibold">Total: {price.toLocaleString('ro-RO')} RON</p>
+            {selectedType === 'IN_PERSON' && <p className="text-sm">Plată la clinică · cardul nu va fi cerut online.</p>}
 
             {errorMessage && (
               <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 p-2.5 rounded border border-red-200">
@@ -419,7 +463,7 @@ export function AppointmentCalendar({
 
             <div className="pt-2 flex justify-end">
               <Button
-                onClick={() => bookingMutation.mutate()}
+                onClick={() => void startBooking()}
                 disabled={bookingMutation.isPending}
                 className="w-full sm:w-auto min-w-[180px] bg-emerald-600 hover:bg-emerald-700 text-white"
               >
@@ -427,11 +471,16 @@ export function AppointmentCalendar({
                   'Se procesează...'
                 ) : reschedulingAppointmentId ? (
                   'Confirmă reprogramarea'
+                ) : selectedType === 'ONLINE' ? (
+                  'Adaugă cardul și solicită'
                 ) : (
                   'Confirmă programarea'
                 )}
               </Button>
             </div>
+            {paymentSetup && <Elements stripe={paymentSetup.stripe} options={{ clientSecret: paymentSetup.clientSecret }}>
+              <CardSetupForm clientSecret={paymentSetup.clientSecret} onCancel={() => setPaymentSetup(null)} onComplete={(setupIntentId) => { setPaymentSetup(null); bookingMutation.mutate({ setupIntentId }); }} />
+            </Elements>}
           </CardContent>
         </Card>
       )}
