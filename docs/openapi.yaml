@@ -319,6 +319,26 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Slot' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/patients/{patientId}/medical-record:
+    get:
+      tags: [Doctors]
+      summary: Medical record of a patient (doctor)
+      description: |
+        Doctors only. Allowed when the doctor has a profile and at least one PENDING, CONFIRMED or COMPLETED
+        appointment with the patient. Otherwise 403, including when the patientId does not exist or is malformed
+        (a missing patient is 403, not 404, so ids cannot be enumerated). 404 only after access passed, when the
+        user no longer exists or is not a patient. Read-only; a patient without a record row gets empty lists.
+      parameters:
+        - { name: patientId, in: path, required: true, schema: { type: string }, description: User id of the patient }
+      responses:
+        '200':
+          description: The medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/appointments:
     post:
       tags: [Appointments]
