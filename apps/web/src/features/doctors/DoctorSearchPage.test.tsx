@@ -2,7 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { http, HttpResponse } from 'msw';
 import { describe, it, expect, beforeEach } from 'vitest';
+import { server } from '@/mocks/server';
 import { DoctorSearchPage } from './DoctorSearchPage';
 
 function renderPage() {
@@ -107,6 +109,87 @@ describe('DoctorSearchPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Dr. Elena Dumitrescu')).toBeInTheDocument();
       expect(screen.queryByText('Dr. Andrei Popescu')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('pagination and sorting', () => {
+    const manyDoctors = Array.from({ length: 12 }, (_, i) => ({
+      id: `bulk-${i}`,
+      clinicName: 'Clinica',
+      city: 'București',
+      experienceYears: 5,
+      bio: null,
+      user: { firstName: 'Ion', lastName: `Nume${String(i).padStart(2, '0')}` },
+      specialties: [{ specialty: { id: 'spec-1', name: 'Cardiologie' } }],
+      consultationTypes: [],
+    }));
+    let requests: URL[] = [];
+
+    beforeEach(() => {
+      requests = [];
+      server.use(
+        http.get('/api/doctors/search', ({ request }) => {
+          const url = new URL(request.url);
+          requests.push(url);
+          const page = Number(url.searchParams.get('page') ?? 1);
+          const limit = Number(url.searchParams.get('limit') ?? 10);
+          return HttpResponse.json({
+            data: manyDoctors.slice((page - 1) * limit, page * limit),
+            meta: { total: 12, page, limit, totalPages: 2 },
+          });
+        }),
+      );
+    });
+
+    it('shows pagination, loads next page and resets to page 1 when a filter changes', async () => {
+      const user = userEvent.setup();
+      renderPage();
+
+      expect(await screen.findByText('Pagina 1 din 2')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: 'Următor' }));
+
+      expect(await screen.findByText('Pagina 2 din 2')).toBeInTheDocument();
+      expect(await screen.findByText('Dr. Ion Nume11')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Următor' })).toBeDisabled();
+
+      await user.type(screen.getByLabelText(/căutare după nume sau clinică/i), 'N');
+
+      await waitFor(() => {
+        expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
+        expect(requests.at(-1)?.searchParams.get('query')).toBe('N');
+      });
+    });
+
+    it('sends the selected sort to the API and resets the page', async () => {
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Următor' }));
+      expect(await screen.findByText('Pagina 2 din 2')).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByLabelText('Sortare'), 'name_desc');
+
+      await waitFor(() => {
+        expect(requests.at(-1)?.searchParams.get('sort')).toBe('name_desc');
+        expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
+      });
+    });
+
+    it('hides pagination when everything fits one page', async () => {
+      server.use(
+        http.get('/api/doctors/search', () =>
+          HttpResponse.json({
+            data: manyDoctors.slice(0, 2),
+            meta: { total: 2, page: 1, limit: 10, totalPages: 1 },
+          }),
+        ),
+      );
+      renderPage();
+
+      expect(await screen.findByText('Dr. Ion Nume00')).toBeInTheDocument();
+      expect(screen.queryByText(/Pagina \d+ din/)).not.toBeInTheDocument();
     });
   });
 });

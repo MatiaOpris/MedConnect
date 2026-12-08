@@ -163,6 +163,32 @@ describeDb('GET /api/doctors/search (PostgreSQL)', () => {
     expect(page1.body.meta).toMatchObject({ total: 3, totalPages: 2, limit: 2, page: 1 });
   });
 
+  it('sort=name_desc paginează descrescător fără duplicate', async () => {
+    const page1 = await search({ query: runId, limit: 2, page: 1, sort: 'name_desc' });
+    const page2 = await search({ query: runId, limit: 2, page: 2, sort: 'name_desc' });
+
+    expect(namesOf(page1)).toEqual([`Gama${runId}`, `Beta${runId}`]);
+    expect(namesOf(page2)).toEqual([`Alfa${runId}`]);
+  });
+
+  it('o pagină peste ultima returnează 200 cu listă goală și total corect', async () => {
+    const res = await search({ query: runId, limit: 2, page: 9 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+    expect(res.body.meta).toMatchObject({ total: 3, page: 9, limit: 2 });
+  });
+
+  it('sort invalid și page=0 returnează 400 cu mesaje array', async () => {
+    const badSort = await search({ sort: 'invalid' });
+    const badPage = await search({ page: 0 });
+
+    expect(badSort.status).toBe(400);
+    expect(Array.isArray(badSort.body.message)).toBe(true);
+    expect(badPage.status).toBe(400);
+    expect(Array.isArray(badPage.body.message)).toBe(true);
+  });
+
   it('parametri invalizi returnează 400 cu mesaj, nu 500', async () => {
     const res = await search({ limit: 500 });
 
