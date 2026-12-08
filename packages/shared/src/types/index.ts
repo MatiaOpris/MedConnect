@@ -1,4 +1,5 @@
 import { UserRole, DoctorApprovalStatus, AppointmentStatus, ConsultationType, DayOfWeek } from '../enums/index';
+import type { DoctorSearchSort } from '../schemas/index';
 
 export interface User {
   id: string;
@@ -55,6 +56,7 @@ export interface DoctorSearchQuery {
   city?: string;
   page?: number;
   limit?: number;
+  sort?: DoctorSearchSort;
 }
 
 export interface Appointment {

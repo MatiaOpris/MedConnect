@@ -1,4 +1,5 @@
 import { http, HttpResponse, delay } from 'msw'
+import { sortDoctorsByName } from '../features/doctors/doctorProfileApi'
 import {
   AppointmentStatus,
   ConsultationType,
@@ -395,9 +396,14 @@ export const handlers = [
       filtered = filtered.filter((doc) => doc.city.toLowerCase().includes(city))
     }
 
+    const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1)
+    const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '10', 10) || 10))
+    const sort = url.searchParams.get('sort') === 'name_desc' ? 'name_desc' : 'name_asc'
+    const sorted = sortDoctorsByName(filtered, sort)
+
     return HttpResponse.json({
-      data: filtered,
-      meta: { total: filtered.length, page: 1, limit: 10, totalPages: Math.ceil(filtered.length / 10) || 1 },
+      data: sorted.slice((page - 1) * limit, page * limit),
+      meta: { total: sorted.length, page, limit, totalPages: Math.ceil(sorted.length / limit) },
     })
   }),
 

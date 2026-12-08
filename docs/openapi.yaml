@@ -175,6 +175,7 @@ paths:
         - { name: city, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+        - { name: sort, in: query, schema: { type: string, enum: [name_asc, name_desc], default: name_asc }, description: 'Sort by last name, then first name; ties are broken by id ascending so pages are stable' }
       responses:
         '200':
           description: Page of results
@@ -187,6 +188,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/DoctorProfile' }
                   meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
   /api/doctors/{id}:
     get:
       tags: [Doctors]

@@ -135,12 +135,33 @@ export const updateWeeklyScheduleSchema = z
 
 export type UpdateWeeklyScheduleInput = z.infer<typeof updateWeeklyScheduleSchema>;
 
+export const DOCTOR_SEARCH_SORTS = ['name_asc', 'name_desc'] as const;
+
+export type DoctorSearchSort = (typeof DOCTOR_SEARCH_SORTS)[number];
+
 export const doctorSearchSchema = z.object({
   query: z.string().optional(),
   specialtyId: z.string().optional(),
   city: z.string().optional(),
-  page: z.coerce.number().int().min(1).optional().default(1),
-  limit: z.coerce.number().int().min(1).max(50).optional().default(10),
+  page: z.coerce
+    .number({ invalid_type_error: 'Pagina trebuie să fie un număr întreg mai mare sau egal cu 1' })
+    .int('Pagina trebuie să fie un număr întreg mai mare sau egal cu 1')
+    .min(1, 'Pagina trebuie să fie un număr întreg mai mare sau egal cu 1')
+    .optional()
+    .default(1),
+  limit: z.coerce
+    .number({ invalid_type_error: 'Dimensiunea paginii trebuie să fie între 1 și 50' })
+    .int('Dimensiunea paginii trebuie să fie între 1 și 50')
+    .min(1, 'Dimensiunea paginii trebuie să fie între 1 și 50')
+    .max(50, 'Dimensiunea paginii trebuie să fie între 1 și 50')
+    .optional()
+    .default(10),
+  sort: z
+    .enum(DOCTOR_SEARCH_SORTS, {
+      errorMap: () => ({ message: 'Sortarea trebuie să fie name_asc sau name_desc' }),
+    })
+    .optional()
+    .default('name_asc'),
 });
 
 export type DoctorSearchInput = z.infer<typeof doctorSearchSchema>;
