@@ -21,6 +21,7 @@ tags:
   - name: Specialties
   - name: Doctors
   - name: Appointments
+  - name: Users
   - name: Admin
 security:
   - cookieAuth: []
@@ -496,6 +497,42 @@ paths:
         '204': { description: Note deleted }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/users/medical-record:
+    get:
+      tags: [Users]
+      summary: Own medical record (patient)
+      description: |
+        Patients only. A patient without a record row gets empty lists and updatedAt null; nothing is written.
+        Doctors and admins get 403.
+      responses:
+        '200':
+          description: The medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Users]
+      summary: Update own medical record (patient)
+      description: |
+        Patients only. Replaces the three lists (upsert). Items are trimmed and de-duplicated; empty items,
+        items over 100 characters, lists over 30 items and unknown fields are rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MedicalRecordInput' }
+      responses:
+        '200':
+          description: The saved medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/admin/pending-doctors:
     get:
       tags: [Admin]
@@ -736,3 +773,30 @@ components:
         aiSummary: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    MedicalRecordInput:
+      type: object
+      additionalProperties: false
+      required: [allergies, chronicConditions, currentMedications]
+      properties:
+        allergies: { $ref: '#/components/schemas/MedicalRecordList' }
+        chronicConditions: { $ref: '#/components/schemas/MedicalRecordList' }
+        currentMedications: { $ref: '#/components/schemas/MedicalRecordList' }
+    MedicalRecordList:
+      type: array
+      maxItems: 30
+      items: { type: string, minLength: 1, maxLength: 100 }
+      example: [Penicilină, Polen]
+    MedicalRecordView:
+      type: object
+      required: [patientId, patient, allergies, chronicConditions, currentMedications, updatedAt]
+      properties:
+        patientId: { type: string, format: uuid }
+        patient:
+          type: object
+          properties:
+            firstName: { type: string, example: Ioan }
+            lastName: { type: string, example: Popa }
+        allergies: { $ref: '#/components/schemas/MedicalRecordList' }
+        chronicConditions: { $ref: '#/components/schemas/MedicalRecordList' }
+        currentMedications: { $ref: '#/components/schemas/MedicalRecordList' }
+        updatedAt: { type: string, format: date-time, nullable: true, description: Null when there is no record row yet }

@@ -47,6 +47,25 @@ export const updateProfileSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
+const medicalRecordListSchema = z
+  .array(
+    z
+      .string({ invalid_type_error: 'Elementele listei trebuie să fie text' })
+      .trim()
+      .min(1, 'Elementele listei nu pot fi goale')
+      .max(100, 'Un element poate avea maximum 100 de caractere'),
+  )
+  .max(30, 'Lista poate avea maximum 30 de elemente')
+  .transform((items) => [...new Set(items)]);
+
+export const medicalRecordSchema = z.object({
+  allergies: medicalRecordListSchema,
+  chronicConditions: medicalRecordListSchema,
+  currentMedications: medicalRecordListSchema,
+}).strict();
+
+export type MedicalRecordInput = z.infer<typeof medicalRecordSchema>;
+
 export const registerDoctorSchema = registerPatientSchema.extend({
   role: z.literal(UserRole.DOCTOR),
   clinicName: z.string().min(2, 'Numele clinicii/cabinetului este obligatoriu'),

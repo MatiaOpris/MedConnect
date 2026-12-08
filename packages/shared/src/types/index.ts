@@ -99,6 +99,16 @@ export interface MedicalRecord {
   updatedAt: string;
 }
 
+/** Dosarul medical servit pacientului (și, prin #183, medicului); updatedAt e null când nu există încă un rând. */
+export interface MedicalRecordView {
+  patientId: string;
+  patient: { firstName: string; lastName: string };
+  allergies: string[];
+  chronicConditions: string[];
+  currentMedications: string[];
+  updatedAt: string | null;
+}
+
 export interface AuthResponse {
   user: User;
   message?: string;
