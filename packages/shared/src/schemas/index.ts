@@ -95,6 +95,14 @@ export const consultationNoteSchema = z
       .trim()
       .min(5, 'Recomandările către pacient sunt obligatorii')
       .max(5000, 'Recomandările pot avea cel mult 5000 de caractere'),
+    // Rezumat AI (eventual editat de medic). Lipsă sau null => se salvează null (regula din #30).
+    aiSummary: z
+      .string()
+      .trim()
+      .min(1, 'Rezumatul nu poate fi gol')
+      .max(2000, 'Rezumatul poate avea cel mult 2000 de caractere')
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -200,6 +208,25 @@ export const aiTriageSchema = z.object({
 });
 
 export type AiTriageInput = z.infer<typeof aiTriageSchema>;
+
+/** Fără diagnosis/recommendations: generare din notița salvată. Cu ambele: previzualizare draft (doar medic, fără salvare). */
+export const aiSummarizeSchema = z
+  .object({
+    appointmentId: z.string().uuid('ID programare invalid'),
+    diagnosis: z.string().trim().min(2, 'Diagnosticul este obligatoriu').max(500, 'Diagnosticul poate avea cel mult 500 de caractere').optional(),
+    recommendations: z
+      .string()
+      .trim()
+      .min(5, 'Recomandările către pacient sunt obligatorii')
+      .max(5000, 'Recomandările pot avea cel mult 5000 de caractere')
+      .optional(),
+  })
+  .strict()
+  .refine((value) => (value.diagnosis === undefined) === (value.recommendations === undefined), {
+    message: 'Trimiteți diagnosticul și recomandările împreună sau niciunul',
+  });
+
+export type AiSummarizeInput = z.infer<typeof aiSummarizeSchema>;
 
 const consultationDurationSchema = z
   .number({ invalid_type_error: 'Durata trebuie să fie un număr de minute' })

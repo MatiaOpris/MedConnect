@@ -21,6 +21,7 @@ tags:
   - name: Specialties
   - name: Doctors
   - name: Appointments
+  - name: AI
   - name: Users
   - name: Admin
 security:
@@ -471,7 +472,7 @@ paths:
       summary: Consultation note with recommendations (doctor)
       description: |
         Create or update (one note per appointment). Only for a CONFIRMED or COMPLETED appointment that already started;
-        saving on a CONFIRMED one sets it to COMPLETED and resets aiSummary.
+        saving on a CONFIRMED one sets it to COMPLETED. aiSummary is saved when sent and reset to null when missing or null.
         The patient sees diagnosis and recommendations, clinicalNotes stays private.
       parameters:
         - { $ref: '#/components/parameters/Id' }
@@ -517,6 +518,38 @@ paths:
         '204': { description: Note deleted }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/ai/summarize:
+    post:
+      tags: [AI]
+      summary: Patient-friendly consultation summary for an appointment (doctor or patient of it)
+      description: |
+        Needs a session; only the doctor and the patient of the appointment (admin, other doctors and other patients get 403).
+        Checks run in this order: appointment exists (404), access (403), then status or note (409, 400, 404).
+        The generator only receives diagnosis and recommendations, never clinicalNotes or identifying data.
+
+        **Generate (no diagnosis/recommendations)**: builds the summary from the saved note and saves it in aiSummary (`persisted: true`).
+        The doctor always regenerates and overwrites. The patient gets the existing aiSummary unchanged, and only generates when it is null.
+        404 when the note does not exist.
+
+        **Draft preview (diagnosis and recommendations sent together, doctor only)**: returns the summary without saving (`persisted: false`).
+        The note may not exist yet. Same rules as saving a note: 409 when the appointment is not CONFIRMED or COMPLETED, 400 when it has not started.
+        The patient gets 403. To save an edited summary send it as `aiSummary` in `POST /api/appointments/{id}/notes`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiSummarizeInput' }
+      responses:
+        '200':
+          description: Summary generated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiSummarizeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/users/medical-record:
     get:
       tags: [Users]
@@ -773,6 +806,28 @@ components:
         diagnosis: { type: string, minLength: 2, maxLength: 500 }
         clinicalNotes: { type: string, maxLength: 5000 }
         recommendations: { type: string, minLength: 5, maxLength: 5000 }
+        aiSummary:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 2000
+          description: Optional AI summary, possibly edited by the doctor. Missing or null saves null.
+    AiSummarizeInput:
+      type: object
+      additionalProperties: false
+      required: [appointmentId]
+      description: diagnosis and recommendations are sent together or not at all (draft preview).
+      properties:
+        appointmentId: { type: string, format: uuid }
+        diagnosis: { type: string, minLength: 2, maxLength: 500 }
+        recommendations: { type: string, minLength: 5, maxLength: 5000 }
+    AiSummarizeResponse:
+      type: object
+      properties:
+        appointmentId: { type: string, format: uuid }
+        summary: { type: string }
+        disclaimer: { type: string }
+        persisted: { type: boolean, description: 'true when the summary is saved in the note, false for a draft preview' }
     ConsultationNote:
       type: object
       properties:
@@ -781,7 +836,7 @@ components:
         diagnosis: { type: string, example: Stage 1 hypertension }
         recommendations: { type: string, example: Eat less salt and exercise 30 minutes a day. }
         clinicalNotes: { type: string, description: 'Private, only the doctor sees it' }
-        aiSummary: { type: string, nullable: true, description: Reset to null on every save }
+        aiSummary: { type: string, nullable: true, description: 'Null until generated (POST /api/ai/summarize) or sent with the note; reset to null when a note is saved without one' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     PatientConsultationNote:
