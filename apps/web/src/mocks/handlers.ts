@@ -5,6 +5,7 @@ import {
   ConsultationType,
   DayOfWeek,
   registerPatientSchema,
+  registerDoctorSchema,
   updateProfileSchema,
   updateWeeklyScheduleSchema,
   type WeeklyScheduleSlot,
@@ -595,6 +596,30 @@ export const handlers = [
         },
         token: `mock-jwt-token-${newUser.id}-${Date.now()}`,
       },
+      { status: 201 }
+    )
+  }),
+
+  // Doctor registration. The account waits for the admin, so the mock does not create a user that can sign in.
+  http.post('/api/auth/register/doctor', async ({ request }) => {
+    await delay(200)
+    const result = registerDoctorSchema.safeParse(await request.json())
+
+    if (!result.success) {
+      return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    }
+
+    const normalizedEmail = result.data.email.trim().toLowerCase()
+    const alreadyExists = getMockUsers().some((u) => u.email.toLowerCase() === normalizedEmail)
+    if (alreadyExists || normalizedEmail === 'existing@medconnect.org') {
+      return HttpResponse.json(
+        { message: 'An account with this email address already exists in the system.' },
+        { status: 409 }
+      )
+    }
+
+    return HttpResponse.json(
+      { user: { id: `pending-${crypto.randomUUID()}`, email: result.data.email.trim(), role: 'doctor' }, token: 'pending-approval' },
       { status: 201 }
     )
   }),
