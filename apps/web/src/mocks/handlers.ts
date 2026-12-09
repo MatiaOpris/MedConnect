@@ -282,7 +282,7 @@ function mockAppointments(): MockAppointmentRecord[] {
       consultationNote: {
         diagnosis: 'Control de rutină',
         recommendations: 'Revino la control la data stabilită împreună cu medicul.',
-        aiSummary: null,
+        aiSummary: 'Consultația a fost un control de rutină. Revino la data stabilită împreună cu medicul.',
       },
     },
   ]
