@@ -69,4 +69,40 @@ describe('EmailService', () => {
     expect(mail.text).toContain('Dr. Popescu');
     expect(mail.text).toContain('https://meet.example/room');
   });
+
+  it('builds a Romanian cancellation email with reason and appointment details', async () => {
+    await build({}).sendDoctorAppointmentChangeNotification('p@x.ro', {
+      patientName: 'Ana', doctorName: 'Dr. Popescu', change: 'cancelled',
+      date: '20/12/2026', time: '10:00', reason: 'Medic indisponibil', type: 'online',
+    });
+
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.to).toBe('p@x.ro');
+    expect(mail.subject).toBe('Programare anulată de medic - MedConnect');
+    expect(mail.text).toContain('Medicul Dr. Popescu a anulat programarea dumneavoastră.');
+    expect(mail.text).toContain('Data inițială: 20/12/2026, ora 10:00.');
+    expect(mail.text).toContain('Motiv: Medic indisponibil');
+  });
+
+  it('includes the new time in a Romanian rescheduling email', async () => {
+    await build({}).sendDoctorAppointmentChangeNotification('p@x.ro', {
+      patientName: 'Ana', doctorName: 'Dr. Popescu', change: 'rescheduled',
+      date: '20/12/2026', time: '10:00', newDate: '21/12/2026', newTime: '11:30', type: 'la cabinet',
+    });
+
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.subject).toBe('Programare modificată de medic - MedConnect');
+    expect(mail.text).toContain('Noua dată: 21/12/2026, ora 11:30.');
+  });
+
+  it('distinguishes a refused request from a cancelled confirmed appointment', async () => {
+    await build({}).sendDoctorAppointmentChangeNotification('p@x.ro', {
+      patientName: 'Ana', doctorName: 'Dr. Popescu', change: 'rejected',
+      date: '20/12/2026', time: '10:00', reason: 'Indisponibil', type: 'online',
+    });
+
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.subject).toBe('Cerere de programare refuzată - MedConnect');
+    expect(mail.text).toContain('a refuzat cererea dumneavoastră de programare.');
+  });
 });

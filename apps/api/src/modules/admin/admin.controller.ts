@@ -4,7 +4,8 @@ import { AdminService } from './admin.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { UserRole, DoctorApprovalStatus } from '@medconnect/shared';
+import { parseBody } from '../../common/validation/parse-body';
+import { UserRole, updateDoctorStatusSchema } from '@medconnect/shared';
 
 @ApiTags('Admin')
 @Controller('admin')
@@ -14,22 +15,20 @@ export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Get('pending-doctors')
-  @ApiOperation({ summary: 'Listă medici în așteptare pentru aprobare' })
+  @ApiOperation({ summary: 'Doctors that wait for approval (admin only)' })
   async getPendingDoctors() {
     return this.adminService.getPendingDoctors();
   }
 
   @Patch('doctors/:id/status')
-  @ApiOperation({ summary: 'Aprobare sau suspendare cont de medic' })
-  async updateDoctorStatus(
-    @Param('id') id: string,
-    @Body('status') status: DoctorApprovalStatus,
-  ) {
+  @ApiOperation({ summary: 'Approve or suspend a doctor account (body: { status: APPROVED | SUSPENDED })' })
+  async updateDoctorStatus(@Param('id') id: string, @Body() body: unknown) {
+    const { status } = parseBody(updateDoctorStatusSchema, body);
     return this.adminService.updateDoctorStatus(id, status);
   }
 
   @Get('dashboard/stats')
-  @ApiOperation({ summary: 'Indicatori cheie de performanță pentru panoul admin' })
+  @ApiOperation({ summary: 'Counters for the admin dashboard' })
   async getDashboardStats() {
     return this.adminService.getDashboardStats();
   }

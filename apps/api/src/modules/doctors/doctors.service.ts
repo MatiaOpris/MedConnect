@@ -10,9 +10,10 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
 export class DoctorsService {
   constructor(private prisma: PrismaService) {}
 
-  async searchDoctors(filters: DoctorSearchInput) {
-    const { query, specialtyId, city, page = 1, limit = 10 } = filters;
+  async searchDoctors(filters: Omit<DoctorSearchInput, 'sort'> & { sort?: DoctorSearchInput['sort'] }) {
+    const { query, specialtyId, city, consultationType, page = 1, limit = 10, sort = 'name_asc' } = filters;
     const skip = (page - 1) * limit;
+    const direction = sort === 'name_desc' ? 'desc' : 'asc';
 
     const where: Prisma.DoctorProfileWhereInput = {
       // Critical Rule from Sprint 2: unapproved or suspended doctors do NOT appear in search
@@ -29,6 +30,10 @@ export class DoctorsService {
       where.specialties = {
         some: { specialtyId: specialtyFilter },
       };
+    }
+
+    if (consultationType) {
+      where.consultationTypes = { some: { type: consultationType } };
     }
 
     // Fiecare cuvânt din căutare trebuie să se regăsească în prenume, nume sau clinică,
@@ -55,7 +60,11 @@ export class DoctorsService {
         skip,
         take: limit,
         // Ordine stabilă, altfel paginarea poate repeta sau sări medici între pagini
-        orderBy: [{ user: { lastName: 'asc' } }, { user: { firstName: 'asc' } }, { id: 'asc' }],
+        orderBy: [
+          { user: { lastName: direction } },
+          { user: { firstName: direction } },
+          { id: 'asc' },
+        ],
         include: {
           user: {
             select: { id: true, firstName: true, lastName: true, email: true },

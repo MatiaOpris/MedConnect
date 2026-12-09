@@ -100,6 +100,30 @@ export class AppointmentsController {
     return this.appointmentsService.rejectAppointment(id, doctorUserId, reason);
   }
 
+  @Patch(':id/doctor-cancel')
+  @Roles(UserRole.DOCTOR)
+  @ApiOperation({ summary: 'Anulare programare viitoare de către medic' })
+  async cancelAsDoctor(
+    @Param('id') id: string,
+    @CurrentUser('id') doctorUserId: string,
+    @Body() body: unknown,
+  ) {
+    const { reason } = parseBody(cancelAppointmentSchema, body ?? {});
+    return this.appointmentsService.cancelAppointmentAsDoctor(id, doctorUserId, reason);
+  }
+
+  @Patch(':id/doctor-reschedule')
+  @Roles(UserRole.DOCTOR)
+  @ApiOperation({ summary: 'Reprogramare de către medic a unei programări viitoare' })
+  async rescheduleAsDoctor(
+    @Param('id') id: string,
+    @CurrentUser('id') doctorUserId: string,
+    @Body() body: unknown,
+  ) {
+    const { startTime } = parseBody(rescheduleAppointmentSchema, body);
+    return this.appointmentsService.rescheduleAppointmentAsDoctor(id, doctorUserId, startTime);
+  }
+
   @Post(':id/notes')
   @Roles(UserRole.DOCTOR)
   @ApiOperation({ summary: 'Adăugare notițe de consultație, diagnostic și recomandări' })

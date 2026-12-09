@@ -37,6 +37,8 @@ Fluxul de intrare în videoconsultație se poate verifica cu `npm run test:e2e -
 
 Lista testelor manuale pentru accesul în camera video: [manual-tests/video-access.md](manual-tests/video-access.md).
 
+Lista testelor manuale pentru accesul medicului la dosarul pacientului: [manual-tests/patient-record-access.md](manual-tests/patient-record-access.md).
+
 În Windows PowerShell variabilele se setează așa: `$env:RUN_DB_TESTS='1'; npm test --workspace=@medconnect/api`.
 
 ## 3. Ce rulează în CI

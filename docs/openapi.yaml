@@ -21,6 +21,8 @@ tags:
   - name: Specialties
   - name: Doctors
   - name: Appointments
+  - name: AI
+  - name: Users
   - name: Admin
 security:
   - cookieAuth: []
@@ -82,6 +84,79 @@ paths:
                 type: object
                 properties:
                   message: { type: string, example: Logged out successfully }
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset link by email
+      description: >-
+        Always answers 200 with the same message, whether the account exists or not.
+        If it exists, previous unused links are invalidated and a new single-use link
+        (valid PASSWORD_RESET_TTL_MINUTES, default 30) is emailed to
+        FRONTEND_URL/reset-password?token=...
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: Request accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Dacă există un cont pentru această adresă, vei primi un email cu instrucțiuni.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: Too many requests from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with a reset link token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string, description: Token from the emailed link }
+                password:
+                  type: string
+                  minLength: 8
+                  description: Same rule as registration (at least 8 characters, one uppercase letter, one digit)
+      responses:
+        '200':
+          description: Password changed, the link can no longer be used
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Parola a fost schimbată. Te poți autentifica. }
+        '400':
+          description: Weak password, or the link is invalid, expired or already used
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Too many requests from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/auth/me:
     get:
       tags: [Auth]
@@ -109,6 +184,70 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Specialty' }
+    post:
+      tags: [Specialties]
+      summary: Add a specialty (admin)
+      description: The name must be unique, the letter case is ignored. A name that exists already returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80, example: Urologie }
+                description: { type: string, maxLength: 300, nullable: true }
+      responses:
+        '201':
+          description: Specialty created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Specialty' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/specialties/{id}:
+    patch:
+      tags: [Specialties]
+      summary: Edit a specialty (admin)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                description: { type: string, maxLength: 300, nullable: true }
+      responses:
+        '200':
+          description: Specialty updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Specialty' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Specialties]
+      summary: Delete a specialty (admin)
+      description: A specialty used by doctors or appointments cannot be deleted (409).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Specialty deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/doctors/me/weekly-schedule:
     get:
       tags: [Doctors]
@@ -163,18 +302,108 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/me/consultation-types:
+    get:
+      tags: [Doctors]
+      summary: Consultation types of the logged in doctor (task #101)
+      description: Role DOCTOR only. Sorted by type.
+      responses:
+        '200':
+          description: Consultation types with duration and price
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConsultationTypeRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Doctors]
+      summary: Add a consultation type
+      description: Role DOCTOR only. A doctor has at most one entry per type (409 when it already exists).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, durationMinutes, price]
+              properties:
+                type: { $ref: '#/components/schemas/ConsultationType' }
+                durationMinutes: { type: integer, minimum: 5, maximum: 240, example: 30 }
+                price: { type: number, minimum: 0, maximum: 100000, example: 250 }
+      responses:
+        '201':
+          description: The created consultation type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsultationTypeRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/consultation-types/{id}:
+    put:
+      tags: [Doctors]
+      summary: Update duration and/or price of a consultation type
+      description: Role DOCTOR only, own types only. Existing appointments keep their interval; the new duration applies to future ones.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                durationMinutes: { type: integer, minimum: 5, maximum: 240, example: 45 }
+                price: { type: number, minimum: 0, maximum: 100000, example: 300 }
+      responses:
+        '200':
+          description: The updated consultation type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsultationTypeRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Doctors]
+      summary: Delete a consultation type
+      description: Role DOCTOR only, own types only. Refused with 409 while there are upcoming pending or confirmed appointments of that type.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/doctors/search:
     get:
       tags: [Doctors]
-      summary: Search approved doctors (specialty, name, city)
+      summary: Search approved doctors (specialty, name, city, consultation type)
       description: Doctors that are not approved or are suspended never show up in the results.
       security: []
       parameters:
         - { name: query, in: query, schema: { type: string }, description: Doctor or clinic name }
         - { name: specialtyId, in: query, schema: { type: string } }
         - { name: city, in: query, schema: { type: string } }
+        - { name: consultationType, in: query, schema: { $ref: '#/components/schemas/ConsultationType' }, description: 'Only doctors offering this consultation type. Combined with the other filters (AND) before pagination. Omitted or empty means no filter; any other value is rejected with 400.' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+        - { name: sort, in: query, schema: { type: string, enum: [name_asc, name_desc], default: name_asc }, description: 'Sort by last name, then first name; ties are broken by id ascending so pages are stable' }
       responses:
         '200':
           description: Page of results
@@ -187,6 +416,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/DoctorProfile' }
                   meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
   /api/doctors/{id}:
     get:
       tags: [Doctors]
@@ -355,6 +585,26 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Slot' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/patients/{patientId}/medical-record:
+    get:
+      tags: [Doctors]
+      summary: Medical record of a patient (doctor)
+      description: |
+        Doctors only. Allowed when the doctor has a profile and at least one PENDING, CONFIRMED or COMPLETED
+        appointment with the patient. Otherwise 403, including when the patientId does not exist or is malformed
+        (a missing patient is 403, not 404, so ids cannot be enumerated). 404 only after access passed, when the
+        user no longer exists or is not a patient. Read-only; a patient without a record row gets empty lists.
+      parameters:
+        - { name: patientId, in: path, required: true, schema: { type: string }, description: User id of the patient }
+      responses:
+        '200':
+          description: The medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/appointments:
     post:
       tags: [Appointments]
@@ -481,13 +731,61 @@ paths:
               schema: { $ref: '#/components/schemas/Appointment' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/appointments/{id}/doctor-cancel:
+    patch:
+      tags: [Appointments]
+      summary: Cancel an upcoming appointment (doctor)
+      description: Only the doctor of a pending or confirmed appointment can cancel it before it starts. The patient receives an email.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Appointment cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/appointments/{id}/doctor-reschedule:
+    patch:
+      tags: [Appointments]
+      summary: Reschedule an upcoming appointment (doctor)
+      description: Only the doctor of a pending or confirmed appointment can move it before it starts. Duration and status are preserved; the patient receives an email with both times.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startTime]
+              properties:
+                startTime: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Appointment rescheduled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/appointments/{id}/notes:
     post:
       tags: [Appointments]
       summary: Consultation note with recommendations (doctor)
       description: |
         Create or update (one note per appointment). Only for a CONFIRMED or COMPLETED appointment that already started;
-        saving on a CONFIRMED one sets it to COMPLETED and resets aiSummary.
+        saving on a CONFIRMED one sets it to COMPLETED. aiSummary is saved when sent and reset to null when missing or null.
         The patient sees diagnosis and recommendations, clinicalNotes stays private.
       parameters:
         - { $ref: '#/components/parameters/Id' }
@@ -533,6 +831,74 @@ paths:
         '204': { description: Note deleted }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/ai/summarize:
+    post:
+      tags: [AI]
+      summary: Patient-friendly consultation summary for an appointment (doctor or patient of it)
+      description: |
+        Needs a session; only the doctor and the patient of the appointment (admin, other doctors and other patients get 403).
+        Checks run in this order: appointment exists (404), access (403), then status or note (409, 400, 404).
+        The generator only receives diagnosis and recommendations, never clinicalNotes or identifying data.
+
+        **Generate (no diagnosis/recommendations)**: builds the summary from the saved note and saves it in aiSummary (`persisted: true`).
+        The doctor always regenerates and overwrites. The patient gets the existing aiSummary unchanged, and only generates when it is null.
+        404 when the note does not exist.
+
+        **Draft preview (diagnosis and recommendations sent together, doctor only)**: returns the summary without saving (`persisted: false`).
+        The note may not exist yet. Same rules as saving a note: 409 when the appointment is not CONFIRMED or COMPLETED, 400 when it has not started.
+        The patient gets 403. To save an edited summary send it as `aiSummary` in `POST /api/appointments/{id}/notes`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiSummarizeInput' }
+      responses:
+        '200':
+          description: Summary generated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiSummarizeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/users/medical-record:
+    get:
+      tags: [Users]
+      summary: Own medical record (patient)
+      description: |
+        Patients only. A patient without a record row gets empty lists and updatedAt null; nothing is written.
+        Doctors and admins get 403.
+      responses:
+        '200':
+          description: The medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Users]
+      summary: Update own medical record (patient)
+      description: |
+        Patients only. Replaces the three lists (upsert). Items are trimmed and de-duplicated; empty items,
+        items over 100 characters, lists over 30 items and unknown fields are rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MedicalRecordInput' }
+      responses:
+        '200':
+          description: The saved medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/admin/pending-doctors:
     get:
       tags: [Admin]
@@ -700,6 +1066,15 @@ components:
         type: { $ref: '#/components/schemas/ConsultationType' }
         durationMinutes: { type: integer, example: 30 }
         price: { type: number, example: 250 }
+    ConsultationTypeRecord:
+      type: object
+      required: [id, doctorId, type, durationMinutes, price]
+      properties:
+        id: { type: string, format: uuid }
+        doctorId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/ConsultationType' }
+        durationMinutes: { type: integer, minimum: 5, maximum: 240, example: 30 }
+        price: { type: string, example: '250', description: 'Decimal(10,2) serialized as a string by Prisma' }
     DoctorProfile:
       type: object
       required: [id, clinicName, city, approvalStatus]
@@ -771,6 +1146,28 @@ components:
         diagnosis: { type: string, minLength: 2, maxLength: 500 }
         clinicalNotes: { type: string, maxLength: 5000 }
         recommendations: { type: string, minLength: 5, maxLength: 5000 }
+        aiSummary:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 2000
+          description: Optional AI summary, possibly edited by the doctor. Missing or null saves null.
+    AiSummarizeInput:
+      type: object
+      additionalProperties: false
+      required: [appointmentId]
+      description: diagnosis and recommendations are sent together or not at all (draft preview).
+      properties:
+        appointmentId: { type: string, format: uuid }
+        diagnosis: { type: string, minLength: 2, maxLength: 500 }
+        recommendations: { type: string, minLength: 5, maxLength: 5000 }
+    AiSummarizeResponse:
+      type: object
+      properties:
+        appointmentId: { type: string, format: uuid }
+        summary: { type: string }
+        disclaimer: { type: string }
+        persisted: { type: boolean, description: 'true when the summary is saved in the note, false for a draft preview' }
     ConsultationNote:
       type: object
       properties:
@@ -779,7 +1176,7 @@ components:
         diagnosis: { type: string, example: Stage 1 hypertension }
         recommendations: { type: string, example: Eat less salt and exercise 30 minutes a day. }
         clinicalNotes: { type: string, description: 'Private, only the doctor sees it' }
-        aiSummary: { type: string, nullable: true, description: Reset to null on every save }
+        aiSummary: { type: string, nullable: true, description: 'Null until generated (POST /api/ai/summarize) or sent with the note; reset to null when a note is saved without one' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     PatientConsultationNote:
@@ -791,3 +1188,30 @@ components:
         aiSummary: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    MedicalRecordInput:
+      type: object
+      additionalProperties: false
+      required: [allergies, chronicConditions, currentMedications]
+      properties:
+        allergies: { $ref: '#/components/schemas/MedicalRecordList' }
+        chronicConditions: { $ref: '#/components/schemas/MedicalRecordList' }
+        currentMedications: { $ref: '#/components/schemas/MedicalRecordList' }
+    MedicalRecordList:
+      type: array
+      maxItems: 30
+      items: { type: string, minLength: 1, maxLength: 100 }
+      example: [Penicilină, Polen]
+    MedicalRecordView:
+      type: object
+      required: [patientId, patient, allergies, chronicConditions, currentMedications, updatedAt]
+      properties:
+        patientId: { type: string, format: uuid }
+        patient:
+          type: object
+          properties:
+            firstName: { type: string, example: Ioan }
+            lastName: { type: string, example: Popa }
+        allergies: { $ref: '#/components/schemas/MedicalRecordList' }
+        chronicConditions: { $ref: '#/components/schemas/MedicalRecordList' }
+        currentMedications: { $ref: '#/components/schemas/MedicalRecordList' }
+        updatedAt: { type: string, format: date-time, nullable: true, description: Null when there is no record row yet }

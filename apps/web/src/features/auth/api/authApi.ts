@@ -1,6 +1,7 @@
 import type {
   LoginFormData,
   RegisterFormData,
+  RegisterDoctorFormData,
   ForgotPasswordFormData,
   ResetPasswordFormData,
 } from '../schemas/authSchemas'
@@ -44,6 +45,17 @@ export const authApi = {
       body: JSON.stringify({ firstName, lastName, email, password, gdprConsent }),
     })
     return normalizeSession(response)
+  },
+
+  // The account is created with the status PENDING, an admin has to approve it.
+  // That is why the page does not sign the doctor in after this call.
+  async registerDoctor(data: RegisterDoctorFormData): Promise<void> {
+    const { confirmPassword: _confirmPassword, ...fields } = data
+    await fetchApi('/auth/register/doctor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fields, role: 'DOCTOR' }),
+    })
   },
 
   logout(): Promise<ApiMessageResponse> {
