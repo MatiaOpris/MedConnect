@@ -12,7 +12,7 @@ const mockPrisma = {
   consultationNote: { findUnique: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
   $transaction: jest.fn(),
 };
-const mockNotifications = { notifyConfirmed: jest.fn() };
+const mockNotifications = { notifyConfirmed: jest.fn(), notifyDoctorChanged: jest.fn() };
 
 const future = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
 
@@ -84,6 +84,50 @@ describe('AppointmentsService', () => {
       const result = await service.rejectAppointment('app-1', 'doctor-user-1', 'On holiday');
 
       expect(result).toMatchObject({ status: 'REJECTED', cancellationReason: 'On holiday' });
+      expect(mockNotifications.notifyDoctorChanged).toHaveBeenCalledWith('app-1');
+    });
+
+    it('cancels a confirmed upcoming appointment and notifies the patient', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+
+      const result = await service.cancelAppointmentAsDoctor('app-1', 'doctor-user-1', 'Medic indisponibil');
+
+      expect(result).toMatchObject({ status: 'CANCELLED', cancellationReason: 'Medic indisponibil' });
+      expect(mockNotifications.notifyDoctorChanged).toHaveBeenCalledWith('app-1');
+    });
+
+    it('does not allow another doctor to cancel an appointment', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+
+      await expect(service.cancelAppointmentAsDoctor('app-1', 'other-doctor')).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+    });
+
+    it('reschedules a confirmed appointment and notifies with its previous time', async () => {
+      const current = appointment({ status: 'CONFIRMED' });
+      mockPrisma.appointment.findUnique.mockResolvedValue(current);
+      mockPrisma.appointment.findFirst.mockResolvedValue(null);
+      const newStart = future(72).toISOString();
+
+      const result = await service.rescheduleAppointmentAsDoctor('app-1', 'doctor-user-1', newStart);
+
+      expect(result.startTime).toEqual(new Date(newStart));
+      expect(result.endTime.getTime() - result.startTime.getTime()).toBe(30 * 60 * 1000);
+      expect(mockPrisma.appointment.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'app-1' },
+        data: expect.objectContaining({ startTime: new Date(newStart) }),
+      }));
+      expect(mockNotifications.notifyDoctorChanged).toHaveBeenCalledWith('app-1', current.startTime);
+    });
+
+    it('does not reschedule into an overlapping slot', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+      mockPrisma.appointment.findFirst.mockResolvedValue({ id: 'other' });
+
+      await expect(service.rescheduleAppointmentAsDoctor('app-1', 'doctor-user-1', future(72).toISOString()))
+        .rejects.toThrow(ConflictException);
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+      expect(mockNotifications.notifyDoctorChanged).not.toHaveBeenCalled();
     });
   });
 

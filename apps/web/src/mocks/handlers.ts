@@ -335,13 +335,16 @@ export const handlers = [
     return HttpResponse.json({ message: 'Videoconsultația reală necesită conectarea la API și Daily.' }, { status: 503 })
   }),
 
-  ...(['confirm', 'reject'] as const).map((action) => http.patch(`/api/appointments/:id/${action}`, async ({ params, request }) => {
+  ...(['confirm', 'reject', 'doctor-cancel', 'doctor-reschedule'] as const).map((action) => http.patch(`/api/appointments/:id/${action}`, async ({ params, request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
-    const body = await request.json() as { reason?: unknown }
+    const body = await request.json() as { reason?: unknown; startTime?: unknown }
     if (body.reason !== undefined && typeof body.reason !== 'string') {
       return HttpResponse.json({ message: 'Motivul trebuie să fie un text.' }, { status: 400 })
+    }
+    if (action === 'doctor-reschedule' && (typeof body.startTime !== 'string' || Number.isNaN(Date.parse(body.startTime)))) {
+      return HttpResponse.json({ message: 'Data programării este invalidă.' }, { status: 400 })
     }
     await delay(150)
     const appointment = activeAppointments.find(({ id }) => id === params.id)
@@ -350,11 +353,27 @@ export const handlers = [
     if (user.id !== 'user-doctor-1' || !appointment.id.startsWith('demo-')) {
       return HttpResponse.json({ message: 'Nu poți modifica programarea altui medic.' }, { status: 403 })
     }
-    if (appointment.status !== AppointmentStatus.PENDING) {
+    if (action === 'confirm' || action === 'reject') {
+      if (appointment.status !== AppointmentStatus.PENDING) {
+        return HttpResponse.json({ message: 'Programarea nu mai este în așteptare.' }, { status: 409 })
+      }
+    } else if (appointment.status !== AppointmentStatus.CONFIRMED) {
       return HttpResponse.json({ message: 'Programarea nu mai este în așteptare.' }, { status: 409 })
     }
-    appointment.status = action === 'confirm' ? AppointmentStatus.CONFIRMED : AppointmentStatus.REJECTED
-    if (action === 'reject') appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Refuzat de medic'
+    if (action === 'confirm') appointment.status = AppointmentStatus.CONFIRMED
+    if (action === 'reject') {
+      appointment.status = AppointmentStatus.REJECTED
+      appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Refuzat de medic'
+    }
+    if (action === 'doctor-cancel') {
+      appointment.status = AppointmentStatus.CANCELLED
+      appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Anulată de medic'
+    }
+    if (action === 'doctor-reschedule') {
+      const duration = Date.parse(appointment.endTime) - Date.parse(appointment.startTime)
+      appointment.startTime = body.startTime as string
+      appointment.endTime = new Date(Date.parse(appointment.startTime) + duration).toISOString()
+    }
     return HttpResponse.json(appointment)
   })),
 
