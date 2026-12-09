@@ -13,6 +13,19 @@ export function getDoctorAppointments(token: string | null) {
   });
 }
 
+export interface PatientMedicalRecord {
+  allergies: string[];
+  chronicConditions: string[];
+  currentMedications: string[];
+  updatedAt: string | null;
+}
+
+export function getAppointmentPatientRecord(appointmentId: string, token: string | null) {
+  return fetchApi<PatientMedicalRecord>(`/appointments/${encodeURIComponent(appointmentId)}/patient-record`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+}
+
 export function updateDoctorAppointment(
   id: string,
   action: 'confirm' | 'reject' | 'doctor-cancel' | 'doctor-reschedule',

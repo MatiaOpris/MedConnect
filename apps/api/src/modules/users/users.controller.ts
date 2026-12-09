@@ -1,4 +1,5 @@
-import { BadRequestException, Controller, Get, Put, Body, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, Put, Body, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { UserRole, medicalRecordSchema, updateProfileSchema } from '@medconnect/shared';
 import { UsersService } from './users.service';
@@ -6,6 +7,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AUTH_COOKIE_NAME, authCookieBaseOptions } from '../auth/auth.cookie';
 import { parseBody } from '../../common/validation/parse-body';
 import { MedicalRecordsService } from '../medical-records/medical-records.service';
 
@@ -52,4 +54,19 @@ export class UsersController {
   async updateMedicalRecord(@CurrentUser('id') userId: string, @Body() body: unknown) {
     return this.medicalRecords.updateOwn(userId, parseBody(medicalRecordSchema, body));
   }
+
+  @Get('me/export')
+  @ApiOperation({ summary: 'Export date personale (GDPR)' })
+  async exportData(@CurrentUser('id') userId: string) {
+    return this.usersService.exportUserData(userId);
+  }
+
+  @Delete('me')
+  @ApiOperation({ summary: 'Ștergere definitivă cont' })
+  async deleteAccount(@CurrentUser('id') userId: string, @Res({ passthrough: true }) res: Response) {
+    const result = await this.usersService.deleteAccount(userId);
+    res.clearCookie(AUTH_COOKIE_NAME, authCookieBaseOptions());
+    return result;
+  }
+
 }

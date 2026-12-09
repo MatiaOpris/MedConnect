@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar as CalendarIcon, Clock, CheckCircle2, AlertCircle, Video, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import type { DoctorProfileDetails } from '../../doctors/doctorProfileApi';
 import {
   createAppointment,
+  getDoctorAvailability,
   rescheduleAppointment,
   type AppointmentItem,
   type ConsultationType,
@@ -37,6 +38,18 @@ interface TimeSlot {
 }
 
 const DAY_NAMES = ['DUMINICĂ', 'LUNI', 'MARȚI', 'MIERCURI', 'JOI', 'VINERI', 'SÂMBĂTĂ'] as const;
+const DAY_SHORT = ['Dum', 'Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm'] as const;
+const CLINIC_TZ = 'Europe/Bucharest';
+
+// YYYY-MM-DD in clinic time (avoids the UTC off-by-one of toISOString around midnight)
+function clinicDateKey(d: Date) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: CLINIC_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+function clinicTime(d: Date) {
+  return new Intl.DateTimeFormat('ro-RO', { timeZone: CLINIC_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+}
+
 const DAY_KEYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'] as const;
 
 export function AppointmentCalendar({
@@ -78,7 +91,7 @@ export function AppointmentCalendar({
         );
       }
 
-      const isoDateStr = d.toISOString().split('T')[0];
+      const isoDateStr = clinicDateKey(d);
       const dayName = DAY_NAMES[dayIndex];
       const shortDate = d.toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' });
 
@@ -108,10 +121,29 @@ export function AppointmentCalendar({
   const duration = typeConfig?.durationMinutes || 30;
   const price = typeConfig ? Number(typeConfig.price) : Number(doctor.consultationFee || 150);
 
-  // Generate slots for active day
+  // Real free/busy slots from the API (booked slots of other patients are marked as busy)
+  const rangeFrom = availableDays[0].isoDateStr;
+  const rangeTo = availableDays[availableDays.length - 1].isoDateStr;
+  const availabilityQuery = useQuery({
+    queryKey: ['doctor-availability', doctor.id, selectedType, rangeFrom, rangeTo],
+    queryFn: () => getDoctorAvailability(doctor.id, selectedType, rangeFrom, rangeTo),
+    retry: false,
+    staleTime: 15_000,
+  });
+  const availabilityUnavailable = availabilityQuery.isError;
+
+  // Slots for the active day
   const slots: TimeSlot[] = useMemo(() => {
     if (!activeDay || !activeDay.isWorkingDay) return [];
 
+    if (availabilityQuery.data) {
+      return availabilityQuery.data.slots
+        .map((s) => ({ date: new Date(s.startTime), busy: s.status !== 'FREE' }))
+        .filter(({ date }) => clinicDateKey(date) === activeDay.isoDateStr)
+        .map(({ date, busy }) => ({ timeStr: clinicTime(date), dateTime: date, isAvailable: !busy }));
+    }
+
+    // Fallback when availability cannot be loaded: generated grid from the weekly schedule
     const result: TimeSlot[] = [];
     const schedule = doctor.weeklySchedules?.find((s) => s.dayOfWeek.toUpperCase() === activeDay.dayOfWeek);
 
@@ -136,7 +168,7 @@ export function AppointmentCalendar({
     }
 
     return result;
-  }, [activeDay, doctor.weeklySchedules]);
+  }, [activeDay, doctor.weeklySchedules, availabilityQuery.data]);
 
   // Booking / Rescheduling mutation
   const bookingMutation = useMutation({
@@ -156,6 +188,7 @@ export function AppointmentCalendar({
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['patient-appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['doctor-availability'] });
       setBookedAppointment(data);
       if (onSuccess) onSuccess(data);
     },
@@ -179,15 +212,15 @@ export function AppointmentCalendar({
 
   if (bookedAppointment) {
     return (
-      <Card className="border-emerald-200 bg-emerald-50/60 p-6 text-center space-y-4">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+      <Card className="border-emerald-200 dark:border-emerald-500/40 bg-emerald-50/60 dark:bg-emerald-500/15 p-6 text-center space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
           <CheckCircle2 className="h-8 w-8" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-xl font-bold text-emerald-900">
+          <h3 className="text-xl font-bold text-emerald-900 dark:text-emerald-300">
             {reschedulingAppointmentId ? 'Programare reprogramată cu succes!' : 'Programare realizată cu succes!'}
           </h3>
-          <p className="text-sm text-emerald-700">
+          <p className="text-sm text-emerald-700 dark:text-emerald-300">
             Ați rezervat o consultație {selectedType === 'ONLINE' ? 'Online' : 'la cabinet'} cu Dr.{' '}
             {doctor.user.firstName} {doctor.user.lastName} pentru data de{' '}
             <strong className="font-semibold">
@@ -206,7 +239,7 @@ export function AppointmentCalendar({
             onClick={() => setBookedAppointment(null)}
             variant="outline"
             size="sm"
-            className="border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+            className="border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
           >
             Rezervă o altă consultație
           </Button>
@@ -216,7 +249,7 @@ export function AppointmentCalendar({
   }
 
   return (
-    <div className={`space-y-6 ${className || ''}`} aria-label="Calendar programări">
+    <div className={`space-y-6 min-w-0 ${className || ''}`} aria-label="Calendar programări">
       {/* Consultation Type & Specialty Selectors */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
@@ -233,10 +266,10 @@ export function AppointmentCalendar({
                 setSelectedSlot(null);
               }}
             >
-              <Video className="h-4 w-4 shrink-0 text-primary" />
+              <Video className={`h-4 w-4 shrink-0 ${selectedType === 'ONLINE' ? 'text-primary-foreground' : 'text-primary'}`} />
               <div className="text-left leading-tight">
                 <div className="font-medium text-sm">Online (Video)</div>
-                <div className="text-xs text-muted-foreground">La distanță</div>
+                <div className={`text-xs ${selectedType === 'ONLINE' ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>La distanță</div>
               </div>
             </Button>
 
@@ -249,10 +282,10 @@ export function AppointmentCalendar({
                 setSelectedSlot(null);
               }}
             >
-              <Building2 className="h-4 w-4 shrink-0 text-primary" />
+              <Building2 className={`h-4 w-4 shrink-0 ${selectedType === 'IN_PERSON' ? 'text-primary-foreground' : 'text-primary'}`} />
               <div className="text-left leading-tight">
                 <div className="font-medium text-sm">La cabinet</div>
-                <div className="text-xs text-muted-foreground">{doctor.city}</div>
+                <div className={`text-xs ${selectedType === 'IN_PERSON' ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{doctor.city}</div>
               </div>
             </Button>
           </div>
@@ -267,7 +300,7 @@ export function AppointmentCalendar({
               id="calendar-specialty-select"
               value={selectedSpecialtyId}
               onChange={(e) => setSelectedSpecialtyId(e.target.value)}
-              className="w-full h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full h-11 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               {doctor.specialties.map(({ specialty }) => (
                 <option key={specialty.id} value={specialty.id}>
@@ -309,10 +342,10 @@ export function AppointmentCalendar({
                 }`}
               >
                 <span className="text-xs uppercase font-medium tracking-wider">
-                  {day.dayOfWeek.slice(0, 3)}
+                  {DAY_SHORT[day.date.getDay()]}
                 </span>
                 <span className="text-base font-bold mt-0.5">{day.shortDate}</span>
-                {!day.isWorkingDay && <span className="text-[10px] mt-0.5 text-red-500">Liber</span>}
+                {!day.isWorkingDay && <span className="text-[10px] mt-0.5 text-red-500 dark:text-red-400">Închis</span>}
               </button>
             );
           })}
@@ -331,12 +364,25 @@ export function AppointmentCalendar({
               <span className="h-2 w-2 rounded-full bg-emerald-500" /> Liber
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-slate-300" /> Ocupat
+              <span className="h-2 w-2 rounded-full bg-muted-foreground/40" /> Ocupat
             </span>
           </div>
         </div>
 
-        {!activeDay.isWorkingDay ? (
+        {availabilityUnavailable && (
+          <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+            Nu am putut verifica disponibilitatea în timp real. Intervalele afișate sunt orientative.
+          </p>
+        )}
+
+        {availabilityQuery.isPending && activeDay.isWorkingDay ? (
+          <div role="status" className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+            <span className="sr-only">Se încarcă intervalele orare...</span>
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i} className="h-11 animate-pulse rounded-lg bg-muted" />
+            ))}
+          </div>
+        ) : !activeDay.isWorkingDay ? (
           <Card className="bg-muted/30 border-dashed text-center p-6">
             <p className="text-sm text-muted-foreground">Medicul nu are program de consultații în această zi.</p>
           </Card>
@@ -358,8 +404,8 @@ export function AppointmentCalendar({
                     isSelected
                       ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm ring-2 ring-emerald-400'
                       : slot.isAvailable
-                      ? 'bg-white hover:bg-emerald-50 border-emerald-200 text-slate-800 hover:border-emerald-400 cursor-pointer'
-                      : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through'
+                      ? 'bg-card hover:bg-emerald-50 dark:hover:bg-emerald-500/20 border-emerald-200 dark:border-emerald-500/40 text-foreground hover:border-emerald-400 cursor-pointer'
+                      : 'bg-muted text-muted-foreground border-border cursor-not-allowed line-through'
                   }`}
                   aria-label={`Ora ${slot.timeStr} - ${slot.isAvailable ? 'Liber' : 'Ocupat'}`}
                 >
@@ -411,7 +457,7 @@ export function AppointmentCalendar({
             </div>
 
             {errorMessage && (
-              <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 p-2.5 rounded border border-red-200">
+              <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-300 bg-red-50 dark:bg-red-500/15 p-2.5 rounded border border-red-200 dark:border-red-500/40">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{errorMessage}</span>
               </div>

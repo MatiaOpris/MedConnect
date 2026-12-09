@@ -54,7 +54,7 @@ export const LoginPage: React.FC = () => {
           Don't have an account?{' '}
           <Link
             to="/register"
-            className="font-semibold text-emerald-600 hover:text-emerald-700 hover:underline"
+            className="font-semibold text-emerald-600 dark:text-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline"
           >
             Create an account
           </Link>
@@ -92,7 +92,7 @@ export const LoginPage: React.FC = () => {
             </Label>
             <Link
               to="/forgot-password"
-              className="text-xs font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
+              className="text-xs font-medium text-emerald-600 dark:text-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline"
             >
               Forgot password?
             </Link>
@@ -108,7 +108,7 @@ export const LoginPage: React.FC = () => {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="hover:text-slate-600 focus:outline-none"
+                className="hover:text-foreground focus:outline-none"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
