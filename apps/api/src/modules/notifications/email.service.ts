@@ -68,6 +68,47 @@ export class EmailService {
     await this.sendEmail({ to, subject: 'Appointment cancelled - MedConnect', text });
   }
 
+  async sendDoctorAppointmentChangeNotification(
+    to: string,
+    details: {
+      patientName: string;
+      doctorName: string;
+      change: 'cancelled' | 'rejected' | 'rescheduled';
+      date: string;
+      time: string;
+      newDate?: string;
+      newTime?: string;
+      reason?: string;
+      type: string;
+      videoUrl?: string;
+    },
+  ) {
+    const lines = [
+      `Bună, ${details.patientName}!`,
+      '',
+      details.change === 'cancelled'
+        ? `Medicul ${details.doctorName} a anulat programarea dumneavoastră.`
+        : details.change === 'rejected'
+          ? `Medicul ${details.doctorName} a refuzat cererea dumneavoastră de programare.`
+          : `Medicul ${details.doctorName} a modificat programarea dumneavoastră.`,
+      `Data inițială: ${details.date}, ora ${details.time}.`,
+    ];
+    if (details.change === 'rescheduled' && details.newDate && details.newTime) {
+      lines.push(`Noua dată: ${details.newDate}, ora ${details.newTime}.`);
+    }
+    lines.push(`Tipul consultației: ${details.type}.`);
+    if (details.reason) lines.push(`Motiv: ${details.reason}`);
+    if (details.change === 'rescheduled' && details.videoUrl) lines.push(`Link videoconsultație: ${details.videoUrl}`);
+    lines.push('', 'Pentru detalii, accesați contul MedConnect.');
+
+    const subject = {
+      cancelled: 'Programare anulată de medic - MedConnect',
+      rejected: 'Cerere de programare refuzată - MedConnect',
+      rescheduled: 'Programare modificată de medic - MedConnect',
+    }[details.change];
+    await this.sendEmail({ to, subject, text: lines.join(EOL) });
+  }
+
   private getTransporter(): Transporter {
     if (!this.transporter) {
       const user = this.config.get<string>('SMTP_USER');

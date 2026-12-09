@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UserRole, ConsultationType, DayOfWeek } from '../enums/index';
+import { UserRole, ConsultationType, DayOfWeek, DoctorApprovalStatus } from '../enums/index';
 
 const emailSchema = z
   .string()
@@ -47,6 +47,25 @@ export const updateProfileSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
+const medicalRecordListSchema = z
+  .array(
+    z
+      .string({ invalid_type_error: 'Elementele listei trebuie să fie text' })
+      .trim()
+      .min(1, 'Elementele listei nu pot fi goale')
+      .max(100, 'Un element poate avea maximum 100 de caractere'),
+  )
+  .max(30, 'Lista poate avea maximum 30 de elemente')
+  .transform((items) => [...new Set(items)]);
+
+export const medicalRecordSchema = z.object({
+  allergies: medicalRecordListSchema,
+  chronicConditions: medicalRecordListSchema,
+  currentMedications: medicalRecordListSchema,
+}).strict();
+
+export type MedicalRecordInput = z.infer<typeof medicalRecordSchema>;
+
 export const registerDoctorSchema = registerPatientSchema.extend({
   role: z.literal(UserRole.DOCTOR),
   clinicName: z.string().min(2, 'Numele clinicii/cabinetului este obligatoriu'),
@@ -76,6 +95,14 @@ export const consultationNoteSchema = z
       .trim()
       .min(5, 'Recomandările către pacient sunt obligatorii')
       .max(5000, 'Recomandările pot avea cel mult 5000 de caractere'),
+    // Rezumat AI (eventual editat de medic). Lipsă sau null => se salvează null (regula din #30).
+    aiSummary: z
+      .string()
+      .trim()
+      .min(1, 'Rezumatul nu poate fi gol')
+      .max(2000, 'Rezumatul poate avea cel mult 2000 de caractere')
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -135,12 +162,41 @@ export const updateWeeklyScheduleSchema = z
 
 export type UpdateWeeklyScheduleInput = z.infer<typeof updateWeeklyScheduleSchema>;
 
+export const DOCTOR_SEARCH_SORTS = ['name_asc', 'name_desc'] as const;
+
+export type DoctorSearchSort = (typeof DOCTOR_SEARCH_SORTS)[number];
+
 export const doctorSearchSchema = z.object({
   query: z.string().optional(),
   specialtyId: z.string().optional(),
   city: z.string().optional(),
-  page: z.coerce.number().int().min(1).optional().default(1),
-  limit: z.coerce.number().int().min(1).max(50).optional().default(10),
+  consultationType: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .nativeEnum(ConsultationType, {
+        errorMap: () => ({ message: 'Tipul consultației trebuie să fie IN_PERSON sau ONLINE' }),
+      })
+      .optional(),
+  ),
+  page: z.coerce
+    .number({ invalid_type_error: 'Pagina trebuie să fie un număr întreg mai mare sau egal cu 1' })
+    .int('Pagina trebuie să fie un număr întreg mai mare sau egal cu 1')
+    .min(1, 'Pagina trebuie să fie un număr întreg mai mare sau egal cu 1')
+    .optional()
+    .default(1),
+  limit: z.coerce
+    .number({ invalid_type_error: 'Dimensiunea paginii trebuie să fie între 1 și 50' })
+    .int('Dimensiunea paginii trebuie să fie între 1 și 50')
+    .min(1, 'Dimensiunea paginii trebuie să fie între 1 și 50')
+    .max(50, 'Dimensiunea paginii trebuie să fie între 1 și 50')
+    .optional()
+    .default(10),
+  sort: z
+    .enum(DOCTOR_SEARCH_SORTS, {
+      errorMap: () => ({ message: 'Sortarea trebuie să fie name_asc sau name_desc' }),
+    })
+    .optional()
+    .default('name_asc'),
 });
 
 export type DoctorSearchInput = z.infer<typeof doctorSearchSchema>;
@@ -152,6 +208,25 @@ export const aiTriageSchema = z.object({
 });
 
 export type AiTriageInput = z.infer<typeof aiTriageSchema>;
+
+/** Fără diagnosis/recommendations: generare din notița salvată. Cu ambele: previzualizare draft (doar medic, fără salvare). */
+export const aiSummarizeSchema = z
+  .object({
+    appointmentId: z.string().uuid('ID programare invalid'),
+    diagnosis: z.string().trim().min(2, 'Diagnosticul este obligatoriu').max(500, 'Diagnosticul poate avea cel mult 500 de caractere').optional(),
+    recommendations: z
+      .string()
+      .trim()
+      .min(5, 'Recomandările către pacient sunt obligatorii')
+      .max(5000, 'Recomandările pot avea cel mult 5000 de caractere')
+      .optional(),
+  })
+  .strict()
+  .refine((value) => (value.diagnosis === undefined) === (value.recommendations === undefined), {
+    message: 'Trimiteți diagnosticul și recomandările împreună sau niciunul',
+  });
+
+export type AiSummarizeInput = z.infer<typeof aiSummarizeSchema>;
 
 const consultationDurationSchema = z
   .number({ invalid_type_error: 'Durata trebuie să fie un număr de minute' })
@@ -260,3 +335,44 @@ export const updateDoctorProfileSchema = z
   });
 
 export type UpdateDoctorProfileInput = z.infer<typeof updateDoctorProfileSchema>;
+
+// The admin can approve or suspend a doctor, but not send the account back to PENDING
+export const updateDoctorStatusSchema = z.object({
+  status: z.enum([DoctorApprovalStatus.APPROVED, DoctorApprovalStatus.SUSPENDED], {
+    errorMap: () => ({ message: 'Status must be APPROVED or SUSPENDED' }),
+  }),
+});
+
+export type UpdateDoctorStatusInput = z.infer<typeof updateDoctorStatusSchema>;
+
+const specialtyNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'The name must have at least 2 characters')
+  .max(80, 'The name can have at most 80 characters');
+const specialtyDescriptionSchema = z
+  .string()
+  .trim()
+  .max(300, 'The description can have at most 300 characters')
+  .nullable()
+  .optional();
+
+export const createSpecialtySchema = z.object({
+  name: specialtyNameSchema,
+  description: specialtyDescriptionSchema,
+});
+
+export type CreateSpecialtyInput = z.infer<typeof createSpecialtySchema>;
+
+export const updateSpecialtySchema = z
+  .object({
+    name: specialtyNameSchema,
+    description: specialtyDescriptionSchema,
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to update',
+  });
+
+export type UpdateSpecialtyInput = z.infer<typeof updateSpecialtySchema>;

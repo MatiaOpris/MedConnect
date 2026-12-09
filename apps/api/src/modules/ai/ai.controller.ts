@@ -1,7 +1,12 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { AiService } from './ai.service';
-import { AiTriageInput, aiTriageSchema } from '@medconnect/shared';
+import { AiTriageInput, aiTriageSchema, aiSummarizeSchema, UserRole } from '@medconnect/shared';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { parseBody } from '../../common/validation/parse-body';
 
 @ApiTags('Inteligență Artificială')
 @Controller('ai')
@@ -16,10 +21,12 @@ export class AiController {
   }
 
   @Post('summarize')
-  @ApiOperation({ summary: 'Sumarizare automată consultație pe înțelesul pacientului' })
-  async summarize(
-    @Body() body: { diagnosis: string; recommendations: string },
-  ) {
-    return this.aiService.summarizeConsultation(body.diagnosis, body.recommendations);
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DOCTOR, UserRole.PATIENT)
+  @ApiOperation({ summary: 'Rezumat al consultației pe înțelesul pacientului, legat de o programare (medic sau pacient)' })
+  async summarize(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    const validated = parseBody(aiSummarizeSchema, body);
+    return this.aiService.summarizeForAppointment(userId, validated);
   }
 }
