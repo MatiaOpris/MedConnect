@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { profileNameSchema } from '@medconnect/shared'
+import { profileNameSchema, registerDoctorSchema } from '@medconnect/shared'
 
 export const loginSchema = z.object({
   email: z
@@ -37,6 +37,26 @@ export const registerSchema = z
   })
 
 export type RegisterFormData = z.infer<typeof registerSchema>
+
+const doctorFields = registerDoctorSchema.pick({
+  clinicName: true,
+  city: true,
+  experienceYears: true,
+  consultationFee: true,
+  specialtyIds: true,
+}).extend({
+  clinicName: registerDoctorSchema.shape.clinicName.trim().min(2, 'Numele clinicii/cabinetului este obligatoriu'),
+  city: registerDoctorSchema.shape.city.trim().min(2, 'Orașul este obligatoriu'),
+})
+
+export const doctorRegisterSchema = registerSchema.innerType().extend(doctorFields.shape)
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  })
+
+export type DoctorRegisterFormData = z.infer<typeof doctorRegisterSchema>
+export type RegistrationFormData = RegisterFormData & Partial<z.infer<typeof doctorFields>>
 
 export const forgotPasswordSchema = z.object({
   email: z

@@ -1,11 +1,14 @@
 import type {
   LoginFormData,
   RegisterFormData,
+  DoctorRegisterFormData,
   ForgotPasswordFormData,
   ResetPasswordFormData,
 } from '../schemas/authSchemas'
 import type { AuthResponse, ApiMessageResponse, User, UserRole } from '../types/auth'
 import { fetchApi } from '@/services/api'
+import { UserRole as SharedUserRole } from '@medconnect/shared'
+import type { SpecialtyItem } from '../../doctors/doctorProfileApi'
 
 const API_BASE = '/api'
 
@@ -44,6 +47,22 @@ export const authApi = {
       body: JSON.stringify({ firstName, lastName, email, password, gdprConsent }),
     })
     return normalizeSession(response)
+  },
+
+  async registerDoctor(data: DoctorRegisterFormData): Promise<AuthResponse> {
+    const { firstName, lastName, email, password, gdprConsent, clinicName, city, experienceYears, consultationFee, specialtyIds } = data
+    const response = await fetchApi<AuthApiResponse>('/auth/register/doctor', {
+      method: 'POST',
+      body: JSON.stringify({
+        firstName, lastName, email, password, gdprConsent, clinicName, city,
+        experienceYears, consultationFee, specialtyIds, role: SharedUserRole.DOCTOR,
+      }),
+    })
+    return normalizeSession(response)
+  },
+
+  getRegistrationSpecialties(): Promise<SpecialtyItem[]> {
+    return fetchApi('/specialties')
   },
 
   logout(): Promise<ApiMessageResponse> {

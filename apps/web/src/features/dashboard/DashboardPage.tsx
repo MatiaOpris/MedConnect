@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { DoctorApprovalStatus } from '@medconnect/shared';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/context/AuthContext';
 import type { UserRole } from '../auth/types/auth';
@@ -54,9 +56,29 @@ interface PendingDoctor {
   }>;
 }
 
+const approvalLabels: Record<DoctorApprovalStatus, string> = {
+  PENDING: 'În așteptarea aprobării',
+  APPROVED: 'Cont Verificat',
+  SUSPENDED: 'Cont suspendat',
+};
+
 export const DashboardPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const role: UserRole = user?.role || 'patient';
+  const doctorProfile = useQuery({
+    queryKey: ['doctor-approval-status', user?.id],
+    queryFn: () => fetchApi<{ approvalStatus: DoctorApprovalStatus }>('/doctors/me', {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }),
+    enabled: user?.role === 'doctor',
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const approvalLabel = doctorProfile.isPending ? 'Se verifică starea contului…'
+    : doctorProfile.isError ? 'Starea aprobării nu este disponibilă.'
+    : doctorProfile.data ? approvalLabels[doctorProfile.data.approvalStatus] ?? 'Starea aprobării nu este disponibilă.'
+    : 'Starea aprobării nu este disponibilă.';
 
   // Admin states
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -155,7 +177,9 @@ export const DashboardPage: React.FC = () => {
                     <HeartPulse className="h-3.5 w-3.5 mr-1" /> Portal Pacient
                   </Badge>
                 )}
-                <span className="text-xs text-muted-foreground font-medium">Cont Verificat</span>
+                <span role={role === 'doctor' ? 'status' : undefined} className="text-xs text-muted-foreground font-medium">
+                  {role === 'doctor' ? approvalLabel : 'Cont Verificat'}
+                </span>
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">

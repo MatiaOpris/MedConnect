@@ -5,6 +5,8 @@ import {
   ConsultationType,
   DayOfWeek,
   registerPatientSchema,
+  registerDoctorSchema,
+  type RegisterDoctorInput,
   updateProfileSchema,
   updateWeeklyScheduleSchema,
   type WeeklyScheduleSlot,
@@ -21,6 +23,9 @@ interface MockUserRecord {
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
   weeklySchedule?: WeeklyScheduleSlot[]
+  doctorProfile?: Pick<RegisterDoctorInput, 'clinicName' | 'city' | 'experienceYears' | 'consultationFee' | 'specialtyIds'> & {
+    approvalStatus: 'PENDING'
+  }
 }
 
 const DEFAULT_USERS: MockUserRecord[] = [
@@ -289,6 +294,15 @@ function mockAppointments(): MockAppointmentRecord[] {
 }
 
 export const handlers = [
+  http.get('/api/doctors/me', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    return HttpResponse.json(user.doctorProfile ?? {
+      approvalStatus: user.id === 'user-doctor-1' ? 'APPROVED' : 'PENDING',
+    })
+  }),
+
   http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a vedea programul.' }, { status: 401 })
@@ -597,6 +611,29 @@ export const handlers = [
       },
       { status: 201 }
     )
+  }),
+
+  http.post('/api/auth/register/doctor', async ({ request }) => {
+    await delay(200)
+    const result = registerDoctorSchema.safeParse(await request.json())
+    if (!result.success) {
+      return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    }
+    const { firstName, lastName, email, password, gdprConsent, clinicName, city, experienceYears, consultationFee, specialtyIds } = result.data
+    if (getMockUsers().some((user) => user.email.toLowerCase() === email) || email === 'existing@medconnect.org') {
+      return HttpResponse.json({ message: 'An account with this email address already exists in the system.' }, { status: 409 })
+    }
+    const newUser: MockUserRecord = {
+      id: `user-${crypto.randomUUID()}`, firstName, lastName, email, password, gdprConsent,
+      name: `${firstName} ${lastName}`, role: 'doctor',
+      doctorProfile: { clinicName, city, experienceYears, consultationFee, specialtyIds, approvalStatus: 'PENDING' },
+    }
+    saveMockUser(newUser)
+    return HttpResponse.json({
+      user: { id: newUser.id, firstName, lastName, email, role: 'DOCTOR' },
+      token: `mock-jwt-token-${newUser.id}-${Date.now()}`,
+      message: 'Cererea de înregistrare a medicului a fost trimisă spre aprobare către administrator.',
+    }, { status: 201 })
   }),
 
   http.post('/api/auth/logout', () => HttpResponse.json({ message: 'Signed out.' })),
