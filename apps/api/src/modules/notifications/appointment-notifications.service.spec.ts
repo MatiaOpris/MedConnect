@@ -10,7 +10,11 @@ import { PrismaService } from '../../database/prisma.service';
 import { EmailService } from './email.service';
 
 const mockPrisma = { appointment: { findUnique: jest.fn() } };
-const mockEmail = { sendAppointmentConfirmation: jest.fn(), sendAppointmentReminder: jest.fn() };
+const mockEmail = {
+  sendAppointmentConfirmation: jest.fn(),
+  sendAppointmentReminder: jest.fn(),
+  sendDoctorAppointmentChangeNotification: jest.fn(),
+};
 const mockBoss = { send: jest.fn() };
 
 // Tuesday 2026-11-17 10:00 local time (UTC+2) is 08:00 UTC
@@ -108,6 +112,41 @@ describe('AppointmentNotificationsService', () => {
 
       await expect(service.scheduleReminders('app-1')).resolves.toBeUndefined();
       expect(mockPrisma.appointment.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('notifyDoctorChanged', () => {
+    it('sends a Romanian cancellation notice with the saved reason', async () => {
+      const startTime = new Date(Date.now() + 48 * 60 * 60 * 1000);
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CANCELLED', startTime, cancellationReason: 'Medic indisponibil' }));
+
+      await service.notifyDoctorChanged('app-1');
+
+      expect(mockEmail.sendDoctorAppointmentChangeNotification).toHaveBeenCalledWith('patient@example.com', expect.objectContaining({
+        patientName: 'Ana', doctorName: 'Dr. Popescu', change: 'cancelled', reason: 'Medic indisponibil',
+        type: 'online', videoUrl: 'https://video.example/room',
+      }));
+    });
+
+    it('includes the old and new date for a rescheduled appointment', async () => {
+      const previousStart = new Date(Date.now() + 48 * 60 * 60 * 1000);
+      const nextStart = new Date(previousStart.getTime() + 24 * 60 * 60 * 1000);
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED', startTime: nextStart }));
+
+      await service.notifyDoctorChanged('app-1', previousStart);
+
+      expect(mockEmail.sendDoctorAppointmentChangeNotification).toHaveBeenCalledWith('patient@example.com', expect.objectContaining({
+        change: 'rescheduled', date: formatDateTime(previousStart).date, time: formatDateTime(previousStart).time,
+        newDate: formatDateTime(nextStart).date, newTime: formatDateTime(nextStart).time,
+      }));
+    });
+
+    it('does not send a change notice for an appointment that has already started', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ startTime: new Date(Date.now() - 60_000) }));
+
+      await service.notifyDoctorChanged('app-1');
+
+      expect(mockEmail.sendDoctorAppointmentChangeNotification).not.toHaveBeenCalled();
     });
   });
 

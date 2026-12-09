@@ -102,6 +102,37 @@ export class AppointmentNotificationsService implements OnModuleInit, OnModuleDe
     await this.scheduleReminders(appointmentId);
   }
 
+  // Doctor changes are sent after the database update so the message reflects the saved state.
+  // Email failures are logged and do not roll back an appointment change.
+  async notifyDoctorChanged(appointmentId: string, previousStart?: Date) {
+    try {
+      const appointment = await this.loadAppointment(appointmentId);
+      if (!appointment) return;
+
+      const changedAt = previousStart ?? appointment.startTime;
+      if (changedAt.getTime() <= Date.now()) return;
+
+      const { date, time } = formatDateTime(changedAt);
+      const newDateTime = previousStart ? formatDateTime(appointment.startTime) : undefined;
+      await this.email.sendDoctorAppointmentChangeNotification(appointment.patient.email, {
+        patientName: appointment.patient.firstName,
+        doctorName: `Dr. ${appointment.doctor.user.lastName}`,
+        change: appointment.status === AppointmentStatus.REJECTED ? 'rejected'
+          : appointment.status === AppointmentStatus.CANCELLED ? 'cancelled'
+            : 'rescheduled',
+        date,
+        time,
+        newDate: newDateTime?.date,
+        newTime: newDateTime?.time,
+        reason: appointment.cancellationReason ?? undefined,
+        type: appointment.type === 'ONLINE' ? 'online' : 'la cabinet',
+        videoUrl: appointment.videoRoomUrl ?? undefined,
+      });
+    } catch (error) {
+      this.logger.error(`Appointment change email failed for appointment ${appointmentId}: ${(error as Error).message}`);
+    }
+  }
+
   async scheduleReminders(appointmentId: string, now = new Date()) {
     if (!this.boss) return;
     try {

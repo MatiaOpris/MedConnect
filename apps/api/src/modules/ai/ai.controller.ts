@@ -1,11 +1,12 @@
-import { BadRequestException, Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Body, HttpCode, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { AiService } from './ai.service';
-import { aiTriageSchema, UserRole } from '@medconnect/shared';
+import { aiTriageSchema, aiSummarizeSchema, UserRole } from '@medconnect/shared';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { summarizeConsultationSchema } from './ai.schema';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { parseBody } from '../../common/validation/parse-body';
 
 @ApiTags('Inteligență Artificială')
 @Controller('ai')
@@ -25,13 +26,12 @@ export class AiController {
   }
 
   @Post('summarize')
-  @Roles(UserRole.DOCTOR)
-  @ApiOperation({ summary: 'Sumarizare automată consultație pe înțelesul pacientului (Medic)' })
-  async summarize(@Body() body: unknown) {
-    const result = summarizeConsultationSchema.safeParse(body);
-    if (!result.success) {
-      throw new BadRequestException(result.error.issues.map((issue) => issue.message));
-    }
-    return this.aiService.summarizeConsultation(result.data.diagnosis, result.data.recommendations);
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DOCTOR, UserRole.PATIENT)
+  @ApiOperation({ summary: 'Rezumat al consultației pe înțelesul pacientului, legat de o programare (medic sau pacient)' })
+  async summarize(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    const validated = parseBody(aiSummarizeSchema, body);
+    return this.aiService.summarizeForAppointment(userId, validated);
   }
 }

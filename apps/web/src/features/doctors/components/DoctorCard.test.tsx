@@ -70,4 +70,28 @@ describe('DoctorCard component', () => {
 
     expect(await screen.findByTestId('doctor-profile-destination')).toBeInTheDocument();
   });
+
+  it('lists consultation types with durations, Online first', () => {
+    renderWithRouter(
+      <DoctorCard
+        doctor={{
+          ...mockDoctor,
+          consultationTypes: [
+            { type: 'IN_PERSON', durationMinutes: 30, price: 220 },
+            { type: 'ONLINE', durationMinutes: 20, price: 150 },
+          ],
+        }}
+      />,
+    );
+
+    const list = screen.getByRole('list', { name: 'Tipuri de consultație' });
+    const items = Array.from(list.querySelectorAll('li')).map((li) => li.textContent);
+    expect(items).toEqual(['Online · 20 min', 'La cabinet · 30 min']);
+  });
+
+  it('does not render the consultation list when the doctor has no types', () => {
+    renderWithRouter(<DoctorCard doctor={{ ...mockDoctor, consultationTypes: [] }} />);
+
+    expect(screen.queryByRole('list', { name: 'Tipuri de consultație' })).not.toBeInTheDocument();
+  });
 });

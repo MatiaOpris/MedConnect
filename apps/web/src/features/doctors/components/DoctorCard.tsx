@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { DoctorProfileDetails } from '../doctorProfileApi';
+import { consultationLabels, type DoctorProfileDetails } from '../doctorProfileApi';
 
 export interface DoctorCardProps {
   doctor: DoctorProfileDetails;
@@ -85,6 +85,23 @@ export function DoctorCard({ doctor, className }: DoctorCardProps) {
                   </Badge>
                 ))}
               </div>
+            )}
+
+            {/* Consultation types & durations (ordine fixă: Online, apoi La cabinet) */}
+            {consultationTypes?.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5" aria-label="Tipuri de consultație">
+                {(['ONLINE', 'IN_PERSON'] as const).flatMap((type) =>
+                  consultationTypes
+                    .filter((c) => c.type === type)
+                    .map((c) => (
+                      <li key={type}>
+                        <Badge variant="outline" className="text-xs font-medium">
+                          {consultationLabels[type]} · {c.durationMinutes} min
+                        </Badge>
+                      </li>
+                    )),
+                )}
+              </ul>
             )}
 
             {/* Clinic & City & Experience */}
