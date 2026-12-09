@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { AppointmentStatus } from '@prisma/client';
 import PgBoss from 'pg-boss';
+import { createHash } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { EmailService } from './email.service';
 
@@ -22,6 +23,15 @@ export function formatDateTime(date: Date) {
     date: date.toLocaleDateString('en-GB', { timeZone: CLINIC_TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }),
     time: date.toLocaleTimeString('en-GB', { timeZone: CLINIC_TIME_ZONE, hour: '2-digit', minute: '2-digit', hour12: false }),
   };
+}
+
+// Stable UUID (version 5 layout) for a reminder key, so the same reminder is always the same pg-boss job
+export function reminderJobId(key: string): string {
+  const hex = createHash('sha1').update(`${REMINDER_QUEUE}:${key}`).digest('hex').slice(0, 32).split('');
+  hex[12] = '5';
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const h = hex.join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
 // Sends the confirmation email and plans the reminders (24h and 1h before) with pg-boss.
@@ -132,12 +142,16 @@ export class AppointmentNotificationsService implements OnModuleInit, OnModuleDe
       for (const hoursLeft of REMINDER_HOURS) {
         const sendAt = new Date(appointment.startTime.getTime() - hoursLeft * 60 * 60 * 1000);
         if (sendAt.getTime() <= now.getTime()) continue; // too late for this reminder
+        // The start time is part of the key, so a rescheduled appointment gets new jobs
+        const key = `${appointmentId}:${appointment.startTime.getTime()}:${hoursLeft}`;
         await this.boss.send(
           REMINDER_QUEUE,
           { appointmentId, hoursLeft, startTime: appointment.startTime.toISOString() } satisfies ReminderJobData,
-          // same key = same job, so confirming twice does not create double reminders.
-          // The start time is part of the key, so a rescheduled appointment gets new jobs
-          { startAfter: sendAt, singletonKey: `${appointmentId}:${appointment.startTime.getTime()}:${hoursLeft}` },
+          // On a "standard" queue pg-boss does not deduplicate by singletonKey, so the job id is
+          // derived from the same key: pg-boss inserts with ON CONFLICT DO NOTHING, which means
+          // confirming the same slot again (e.g. moved away and back, then reconfirmed) never
+          // creates a second reminder for it.
+          { startAfter: sendAt, singletonKey: key, id: reminderJobId(key) },
         );
       }
     } catch (error) {

@@ -13,9 +13,7 @@ export class DailyVideoProvider implements VideoProvider {
   constructor() {
     this.apiKey = process.env.DAILY_API_KEY?.trim() ?? '';
     this.domain = process.env.DAILY_DOMAIN?.trim() ?? '';
-    if (!this.apiKey || !this.domain) {
-      throw new Error('Configurați DAILY_API_KEY și DAILY_DOMAIN în apps/api/.env pentru videoconsultații.');
-    }
+    // Nu aruncăm aici: lipsa configurării Daily nu trebuie să oprească pornirea întregului API.
   }
 
   async createRoom(opts: { name?: string; expiresInSeconds?: number } = {}) {
@@ -68,7 +66,17 @@ export class DailyVideoProvider implements VideoProvider {
     return { token: result.token };
   }
 
+  private assertConfigured(): void {
+    if (!this.apiKey || !this.domain) {
+      throw new HttpException(
+        'Videoconsultațiile nu sunt configurate: setați DAILY_API_KEY și DAILY_DOMAIN în apps/api/.env.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+  }
+
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    this.assertConfigured();
     let response: Response;
     try {
       response = await fetch(`${DAILY_API_BASE_URL}${path}`, {
