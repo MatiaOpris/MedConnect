@@ -335,3 +335,35 @@ export const updateDoctorProfileSchema = z
   });
 
 export type UpdateDoctorProfileInput = z.infer<typeof updateDoctorProfileSchema>;
+
+const specialtyNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'The name must have at least 2 characters')
+  .max(80, 'The name can have at most 80 characters');
+const specialtyDescriptionSchema = z
+  .string()
+  .trim()
+  .max(300, 'The description can have at most 300 characters')
+  .nullable()
+  .optional();
+
+export const createSpecialtySchema = z.object({
+  name: specialtyNameSchema,
+  description: specialtyDescriptionSchema,
+});
+
+export type CreateSpecialtyInput = z.infer<typeof createSpecialtySchema>;
+
+export const updateSpecialtySchema = z
+  .object({
+    name: specialtyNameSchema,
+    description: specialtyDescriptionSchema,
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to update',
+  });
+
+export type UpdateSpecialtyInput = z.infer<typeof updateSpecialtySchema>;
