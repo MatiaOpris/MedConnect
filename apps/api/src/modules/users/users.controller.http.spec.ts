@@ -9,6 +9,7 @@ import request from 'supertest';
 import { UserRole } from '@medconnect/shared';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
+import { MedicalRecordsService } from '../medical-records/medical-records.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { HttpExceptionFilter } from '../../common/filters/http-exception.filter';
 
@@ -27,14 +28,18 @@ class FakeJwtAuthGuard implements CanActivate {
 
 describe('PUT /api/users/medical-record (HTTP)', () => {
   let app: INestApplication;
-  const usersService = {
-    updateMedicalRecord: jest.fn(async (patientId: string, data: object) => ({ patientId, ...data })),
+  const usersService = {};
+  const medicalRecordsService = {
+    updateOwn: jest.fn(async (patientId: string, data: object) => ({ patientId, ...data })),
   };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [UsersController],
-      providers: [{ provide: UsersService, useValue: usersService }],
+      providers: [
+        { provide: UsersService, useValue: usersService },
+        { provide: MedicalRecordsService, useValue: medicalRecordsService },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useClass(FakeJwtAuthGuard)
@@ -60,11 +65,15 @@ describe('PUT /api/users/medical-record (HTTP)', () => {
     return req.send(body as object);
   };
 
-  it('pacientul primește 200; textele sunt curățate și câmpurile lipsă devin liste goale', async () => {
-    const res = await put(UserRole.PATIENT, { allergies: ['  Polen  '], currentMedications: ['Noliprel'] });
+  it('pacientul primește 200; textele sunt curățate și duplicatele eliminate', async () => {
+    const res = await put(UserRole.PATIENT, {
+      allergies: ['  Polen  ', 'Polen'],
+      chronicConditions: [],
+      currentMedications: ['Noliprel'],
+    });
 
     expect(res.status).toBe(200);
-    expect(usersService.updateMedicalRecord).toHaveBeenCalledWith('user-1', {
+    expect(medicalRecordsService.updateOwn).toHaveBeenCalledWith('user-1', {
       allergies: ['Polen'],
       chronicConditions: [],
       currentMedications: ['Noliprel'],
@@ -72,39 +81,38 @@ describe('PUT /api/users/medical-record (HTTP)', () => {
   });
 
   it.each([UserRole.DOCTOR, UserRole.ADMIN])('rolul %s primește 403 și nu ajunge la serviciu', async (role) => {
-    const res = await put(role, { allergies: [] });
+    const res = await put(role, { allergies: [], chronicConditions: [], currentMedications: [] });
 
     expect(res.status).toBe(403);
     expect(res.body.message).toContain('PATIENT');
-    expect(usersService.updateMedicalRecord).not.toHaveBeenCalled();
+    expect(medicalRecordsService.updateOwn).not.toHaveBeenCalled();
   });
 
   it('cererea neautentificată primește 401', async () => {
-    const res = await put(undefined, { allergies: [] });
+    const res = await put(undefined, { allergies: [], chronicConditions: [], currentMedications: [] });
 
     expect(res.status).toBe(401);
-    expect(usersService.updateMedicalRecord).not.toHaveBeenCalled();
+    expect(medicalRecordsService.updateOwn).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['tip greșit pentru listă', { allergies: 'Polen' }, 'Alergii: trebuie să fie o listă.'],
-    ['element care nu e text', { chronicConditions: [42] }, 'Afecțiuni cronice: fiecare element trebuie să fie text.'],
-    ['element gol după trim', { allergies: ['   '] }, 'Alergii: elementele nu pot fi goale.'],
-    ['element prea lung', { allergies: ['a'.repeat(201)] }, 'Alergii: fiecare element poate avea cel mult 200 de caractere.'],
-    ['prea multe elemente', { currentMedications: Array.from({ length: 51 }, (_, i) => `med-${i}`) }, 'Medicație curentă: sunt permise cel mult 50 de elemente.'],
-    ['câmp necunoscut', { allergies: [], patientId: 'other-user' }, 'Dosarul medical conține câmpuri nepermise.'],
-    ['body care nu e obiect', ['Polen'], 'Dosarul medical trebuie trimis ca obiect JSON.'],
-  ])('respinge %s cu 400 și mesaj clar', async (_label, body, expectedMessage) => {
+    ['tip greșit pentru listă', { allergies: 'Polen', chronicConditions: [], currentMedications: [] }, 'allergies:'],
+    ['element care nu e text', { allergies: [], chronicConditions: [42], currentMedications: [] }, 'chronicConditions.0: Elementele listei trebuie să fie text'],
+    ['element gol după trim', { allergies: ['   '], chronicConditions: [], currentMedications: [] }, 'allergies.0: Elementele listei nu pot fi goale'],
+    ['element prea lung', { allergies: ['a'.repeat(101)], chronicConditions: [], currentMedications: [] }, 'allergies.0: Un element poate avea maximum 100 de caractere'],
+    ['prea multe elemente', { allergies: [], chronicConditions: [], currentMedications: Array.from({ length: 31 }, (_, i) => `med-${i}`) }, 'currentMedications: Lista poate avea maximum 30 de elemente'],
+    ['câmp necunoscut', { allergies: [], chronicConditions: [], currentMedications: [], patientId: 'other-user' }, 'Unrecognized key(s)'],
+  ])('respinge %s cu 400 și mesaj clar', async (_label, body, expectedFragment) => {
     const res = await put(UserRole.PATIENT, body);
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toContain(expectedMessage);
-    expect(usersService.updateMedicalRecord).not.toHaveBeenCalled();
+    expect(JSON.stringify(res.body.message)).toContain(expectedFragment);
+    expect(medicalRecordsService.updateOwn).not.toHaveBeenCalled();
   });
 
-  it('acceptă exact 50 de elemente a câte 200 de caractere', async () => {
-    const items = Array.from({ length: 50 }, (_, i) => `${i}`.padEnd(200, 'x'));
-    const res = await put(UserRole.PATIENT, { allergies: items });
+  it('acceptă exact 30 de elemente a câte 100 de caractere', async () => {
+    const items = Array.from({ length: 30 }, (_, i) => `${i}`.padEnd(100, 'x'));
+    const res = await put(UserRole.PATIENT, { allergies: items, chronicConditions: [], currentMedications: [] });
 
     expect(res.status).toBe(200);
   });

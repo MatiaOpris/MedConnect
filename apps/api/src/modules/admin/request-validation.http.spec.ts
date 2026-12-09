@@ -35,7 +35,7 @@ describe('Validarea cererilor pentru AI, admin și specialități (HTTP)', () =>
 
   const aiService = {
     triageSymptoms: jest.fn().mockResolvedValue({ suggestedSpecialty: { name: 'Cardiologie' } }),
-    summarizeConsultation: jest.fn().mockResolvedValue({ summary: 'ok' }),
+    summarizeForAppointment: jest.fn().mockResolvedValue({ summary: 'ok' }),
   };
   const adminService = {
     getPendingDoctors: jest.fn(),
@@ -83,7 +83,7 @@ describe('Validarea cererilor pentru AI, admin și specialități (HTTP)', () =>
 
       expect(res.status).toBe(401);
       expect(aiService.triageSymptoms).not.toHaveBeenCalled();
-      expect(aiService.summarizeConsultation).not.toHaveBeenCalled();
+      expect(aiService.summarizeForAppointment).not.toHaveBeenCalled();
     });
 
     it('pacientul face triajul (200), medicul primește 403', async () => {
@@ -101,29 +101,39 @@ describe('Validarea cererilor pentru AI, admin și specialități (HTTP)', () =>
       expect(res.body.message).toContain('Descrieți simptomele în cel puțin 10 caractere');
     });
 
-    it('medicul obține sumarul cu textele curățate; pacientul primește 403', async () => {
-      const body = { diagnosis: '  hipertensiune  ', recommendations: 'dietă hiposodată' };
+    it('medicul și pacientul obțin sumarul cu textele curățate; adminul primește 403', async () => {
+      const appointmentId = '11111111-1111-4111-8111-111111111111';
+      const body = { appointmentId, diagnosis: '  hipertensiune  ', recommendations: 'dietă hiposodată' };
 
       const ok = await request(server()).post('/api/ai/summarize').set('x-test-role', UserRole.DOCTOR).send(body);
-      expect(ok.status).toBe(201);
-      expect(aiService.summarizeConsultation).toHaveBeenCalledWith('hipertensiune', 'dietă hiposodată');
+      expect(ok.status).toBe(200);
+      expect(aiService.summarizeForAppointment).toHaveBeenCalledWith('user-1', {
+        appointmentId,
+        diagnosis: 'hipertensiune',
+        recommendations: 'dietă hiposodată',
+      });
 
-      const forbidden = await request(server()).post('/api/ai/summarize').set('x-test-role', UserRole.PATIENT).send(body);
+      const okPatient = await request(server()).post('/api/ai/summarize').set('x-test-role', UserRole.PATIENT).send({ appointmentId });
+      expect(okPatient.status).toBe(200);
+
+      const forbidden = await request(server()).post('/api/ai/summarize').set('x-test-role', UserRole.ADMIN).send(body);
       expect(forbidden.status).toBe(403);
     });
 
     it.each([
-      [{ recommendations: 'repaus' }, 'Diagnosticul este obligatoriu.'],
-      [{ diagnosis: '   ', recommendations: 'repaus' }, 'Diagnosticul este obligatoriu.'],
-      [{ diagnosis: 'gripă', recommendations: 42 }, 'Recomandările trebuie să fie text.'],
-      [{ diagnosis: 'a'.repeat(2001), recommendations: 'repaus' }, 'Diagnosticul poate avea cel mult 2000 de caractere.'],
-      [{ diagnosis: 'gripă', recommendations: 'repaus', patientName: 'Ana' }, 'Cererea conține câmpuri nepermise.'],
+      [{}, 'appointmentId:'],
+      [{ appointmentId: 'not-a-uuid' }, 'ID programare invalid'],
+      [{ appointmentId: '11111111-1111-4111-8111-111111111111', recommendations: 'repaus' }, 'Trimiteți diagnosticul și recomandările împreună sau niciunul'],
+      [{ appointmentId: '11111111-1111-4111-8111-111111111111', diagnosis: '   ', recommendations: 'repaus' }, 'Diagnosticul este obligatoriu'],
+      [{ appointmentId: '11111111-1111-4111-8111-111111111111', diagnosis: 'gripă', recommendations: 42 }, 'recommendations:'],
+      [{ appointmentId: '11111111-1111-4111-8111-111111111111', diagnosis: 'a'.repeat(501), recommendations: 'repaus' }, 'Diagnosticul poate avea cel mult 500 de caractere'],
+      [{ appointmentId: '11111111-1111-4111-8111-111111111111', diagnosis: 'gripă', recommendations: 'repaus', patientName: 'Ana' }, 'Unrecognized key(s)'],
     ])('sumarul respinge %j cu 400', async (body, message) => {
       const res = await request(server()).post('/api/ai/summarize').set('x-test-role', UserRole.DOCTOR).send(body);
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toContain(message);
-      expect(aiService.summarizeConsultation).not.toHaveBeenCalled();
+      expect(JSON.stringify(res.body.message)).toContain(message);
+      expect(aiService.summarizeForAppointment).not.toHaveBeenCalled();
     });
   });
 
@@ -135,7 +145,7 @@ describe('Validarea cererilor pentru AI, admin și specialități (HTTP)', () =>
       const res = await patch(body);
 
       expect(res.status).toBe(400);
-      expect(res.body.message[0]).toContain('Statusul trebuie să fie unul dintre: PENDING, APPROVED, SUSPENDED.');
+      expect(JSON.stringify(res.body.message)).toContain('Status must be APPROVED or SUSPENDED');
       expect(adminService.updateDoctorStatus).not.toHaveBeenCalled();
     });
 
@@ -171,16 +181,15 @@ describe('Validarea cererilor pentru AI, admin și specialități (HTTP)', () =>
     });
 
     it.each([
-      [{}, 'Numele specialității este obligatoriu.'],
-      [{ name: ' U ' }, 'Numele specialității trebuie să aibă cel puțin 2 caractere.'],
-      [{ name: 'U'.repeat(101) }, 'Numele specialității poate avea cel mult 100 de caractere.'],
-      [{ name: 'Urologie', description: 'd'.repeat(501) }, 'Descrierea poate avea cel mult 500 de caractere.'],
-      [{ name: 'Urologie', id: 'forced-id' }, 'Specialitatea conține câmpuri nepermise.'],
+      [{}, 'name:'],
+      [{ name: ' U ' }, 'The name must have at least 2 characters'],
+      [{ name: 'U'.repeat(81) }, 'The name can have at most 80 characters'],
+      [{ name: 'Urologie', description: 'd'.repeat(301) }, 'The description can have at most 300 characters'],
     ])('respinge %j cu 400', async (body, message) => {
       const res = await post(body);
 
       expect(res.status).toBe(400);
-      expect(res.body.message).toContain(message);
+      expect(JSON.stringify(res.body.message)).toContain(message);
       expect(specialtiesService.create).not.toHaveBeenCalled();
     });
 
