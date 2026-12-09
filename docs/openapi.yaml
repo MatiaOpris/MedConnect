@@ -84,6 +84,79 @@ paths:
                 type: object
                 properties:
                   message: { type: string, example: Logged out successfully }
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset link by email
+      description: >-
+        Always answers 200 with the same message, whether the account exists or not.
+        If it exists, previous unused links are invalidated and a new single-use link
+        (valid PASSWORD_RESET_TTL_MINUTES, default 30) is emailed to
+        FRONTEND_URL/reset-password?token=...
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: Request accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Dacă există un cont pentru această adresă, vei primi un email cu instrucțiuni.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: Too many requests from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with a reset link token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string, description: Token from the emailed link }
+                password:
+                  type: string
+                  minLength: 8
+                  description: Same rule as registration (at least 8 characters, one uppercase letter, one digit)
+      responses:
+        '200':
+          description: Password changed, the link can no longer be used
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Parola a fost schimbată. Te poți autentifica. }
+        '400':
+          description: Weak password, or the link is invalid, expired or already used
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Too many requests from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/auth/me:
     get:
       tags: [Auth]
