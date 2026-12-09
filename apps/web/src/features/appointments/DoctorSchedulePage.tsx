@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AppointmentStatus, ConsultationType } from '@medconnect/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileHeart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ import { ApiError } from '@/services/api';
 import { useAuth } from '../auth/context/AuthContext';
 import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock, type AppointmentVideoDetails } from './appointmentVideo';
+import { PatientRecordModal } from './components/PatientRecordModal';
 import { getDoctorAppointments, updateDoctorAppointment, type DoctorAppointment } from './doctorAppointmentApi';
 
 const statusLabels: Record<AppointmentVideoDetails['status'], string> = {
@@ -41,6 +43,7 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
   const [rescheduleId, setRescheduleId] = useState<string | null>(null);
   const [newStart, setNewStart] = useState('');
   const [reason, setReason] = useState('');
+  const [recordTarget, setRecordTarget] = useState<{ appointmentId: string; patientName: string } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const change = useMutation({
     mutationFn: ({ id, action, reason, startTime }: {
@@ -192,7 +195,17 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
                           )}
                         </div>
                       )}
-                      <AppointmentVideoJoin appointment={appointment} token={token} now={now} />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <AppointmentVideoJoin appointment={appointment} token={token} now={now} />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRecordTarget({ appointmentId: appointment.id, patientName })}
+                        >
+                          <FileHeart className="h-4 w-4" />
+                          Dosar medical
+                        </Button>
+                      </div>
                     </CardContent>
                   </Card>
                 </li>
@@ -200,6 +213,14 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
             })}
           </ul>
         )}
+      {recordTarget && (
+        <PatientRecordModal
+          appointmentId={recordTarget.appointmentId}
+          patientName={recordTarget.patientName}
+          token={token}
+          onClose={() => setRecordTarget(null)}
+        />
+      )}
     </>
   );
 }

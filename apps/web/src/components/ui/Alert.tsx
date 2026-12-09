@@ -15,17 +15,17 @@ export const Alert: React.FC<AlertProps> = ({
   ...props
 }) => {
   const icons = {
-    error: <XCircle className="h-5 w-5 text-red-600 flex-shrink-0" />,
-    success: <CheckCircle2 className="h-5 w-5 text-emerald-600 flex-shrink-0" />,
-    info: <Info className="h-5 w-5 text-blue-600 flex-shrink-0" />,
-    warning: <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0" />,
+    error: <XCircle className="h-5 w-5 text-red-600 dark:text-red-300 flex-shrink-0" />,
+    success: <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-300 flex-shrink-0" />,
+    info: <Info className="h-5 w-5 text-blue-600 dark:text-blue-300 flex-shrink-0" />,
+    warning: <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-300 flex-shrink-0" />,
   }
 
   const styles = {
-    error: 'bg-red-50 border-red-200 text-red-900',
-    success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
-    info: 'bg-blue-50 border-blue-200 text-blue-900',
-    warning: 'bg-amber-50 border-amber-200 text-amber-900',
+    error: 'bg-red-50 dark:bg-red-500/15 border-red-200 dark:border-red-500/40 text-red-900 dark:text-red-300',
+    success: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-300',
+    info: 'bg-blue-50 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/40 text-blue-900 dark:text-blue-300',
+    warning: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/40 text-amber-900 dark:text-amber-300',
   }
 
   return (

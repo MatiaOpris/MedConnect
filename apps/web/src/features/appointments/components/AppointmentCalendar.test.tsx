@@ -56,7 +56,7 @@ describe('AppointmentCalendar', () => {
     renderCalendar();
 
     // Find first available slot button (e.g. 09:00)
-    const slotButton = screen.getByRole('button', { name: /ora 09:00 - liber/i });
+    const slotButton = await screen.findByRole('button', { name: /ora 09:00 - liber/i });
     expect(slotButton).toBeEnabled();
 
     await user.click(slotButton);
@@ -71,7 +71,7 @@ describe('AppointmentCalendar', () => {
     const onSuccess = vi.fn();
     renderCalendar({ onSuccess });
 
-    const slotButton = screen.getByRole('button', { name: /ora 09:00 - liber/i });
+    const slotButton = await screen.findByRole('button', { name: /ora 09:00 - liber/i });
     await user.click(slotButton);
 
     const confirmButton = screen.getByRole('button', { name: /confirmă programarea/i });

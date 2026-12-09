@@ -108,6 +108,8 @@ model DoctorProfile {
   specialties       DoctorSpecialty[]
   consultationTypes DoctorConsultationType[]
   weeklySchedules   WeeklySchedule[]
+  breaks            DoctorBreak[]
+  leaves            DoctorLeave[]
   appointments      Appointment[]            @relation("DoctorAppointments")
   reviews           DoctorReview[]
 
@@ -147,6 +149,33 @@ model WeeklySchedule {
 
   @@index([doctorId])
   @@map("weekly_schedules")
+}
+
+// Daily break of a doctor on a weekday (lunch for example), local time
+model DoctorBreak {
+  id        String        @id @default(uuid())
+  doctorId  String        @map("doctor_id")
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  dayOfWeek DayOfWeek     @map("day_of_week")
+  startTime String        @map("start_time") // "HH:mm"
+  endTime   String        @map("end_time")   // "HH:mm"
+
+  @@index([doctorId])
+  @@map("doctor_breaks")
+}
+
+// Days off of a doctor, both dates are included
+model DoctorLeave {
+  id        String        @id @default(uuid())
+  doctorId  String        @map("doctor_id")
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  startDate DateTime      @map("start_date") @db.Date
+  endDate   DateTime      @map("end_date") @db.Date
+  reason    String?
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@index([doctorId, startDate])
+  @@map("doctor_leaves")
 }
 
 model Appointment {

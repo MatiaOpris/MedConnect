@@ -17,7 +17,7 @@ export function ThemeToggle() {
       aria-pressed={isDark}
       title={isDark ? 'Treci la modul luminos' : 'Treci la modul întunecat'}
     >
-      {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5 text-slate-700" />}
+      {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5 text-foreground" />}
     </Button>
   );
 }
