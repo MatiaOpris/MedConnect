@@ -153,14 +153,70 @@ export class AppointmentsService {
 
   async rejectAppointment(appointmentId: string, doctorUserId: string, reason?: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
-    this.assertPending(appointment.status, 'refuzată');
-    return this.prisma.appointment.update({
+    this.assertPending(appointment.status, 'rejected');
+    const rejected = await this.prisma.appointment.update({
       where: { id: appointment.id },
       data: {
         status: AppointmentStatus.REJECTED,
         cancellationReason: reason || 'Refuzat de medic',
       },
     });
+    await this.notifications.notifyDoctorChanged(appointment.id);
+    return rejected;
+  }
+
+  async cancelAppointmentAsDoctor(appointmentId: string, doctorUserId: string, reason?: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    this.assertChangeable(appointment, 'cancelled');
+
+    const cancelled = await this.prisma.appointment.update({
+      where: { id: appointment.id },
+      data: {
+        status: AppointmentStatus.CANCELLED,
+        cancellationReason: reason || 'Anulată de medic',
+      },
+    });
+    await this.notifications.notifyDoctorChanged(appointment.id);
+    return cancelled;
+  }
+
+  async rescheduleAppointmentAsDoctor(appointmentId: string, doctorUserId: string, newStart: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    this.assertChangeable(appointment, 'rescheduled');
+
+    const startTime = new Date(newStart);
+    if (startTime.getTime() <= Date.now()) {
+      throw new BadRequestException('Noua dată trebuie să fie în viitor.');
+    }
+    const duration = appointment.endTime.getTime() - appointment.startTime.getTime();
+    const endTime = new Date(startTime.getTime() + duration);
+    const overlapping = await this.prisma.appointment.findFirst({
+      where: {
+        id: { not: appointment.id },
+        doctorId: appointment.doctorId,
+        status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.REJECTED] },
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
+      },
+    });
+    if (overlapping) {
+      throw new ConflictException('Intervalul selectat se suprapune cu o altă programare a medicului.');
+    }
+
+    try {
+      const updated = await this.prisma.appointment.update({
+        where: { id: appointment.id },
+        data: { startTime, endTime },
+      });
+      await this.notifications.notifyDoctorChanged(appointment.id, appointment.startTime);
+      return updated;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('no_overlapping_appointments') || message.includes('23P01')) {
+        throw new ConflictException('Intervalul selectat se suprapune cu o altă programare a medicului.');
+      }
+      throw error;
+    }
   }
 
   // The patient cancels their own appointment (pending or confirmed, and not started yet).
@@ -305,7 +361,7 @@ export class AppointmentsService {
       throw new BadRequestException('A note cannot be saved before the appointment starts.');
     }
 
-    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset because the note changed
+    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset to null unless the request carries one (a stale summary must not survive an edit)
     return this.prisma.$transaction(async (tx) => {
       const note = await tx.consultationNote.upsert({
         where: { appointmentId: appointment.id },
@@ -313,14 +369,14 @@ export class AppointmentsService {
           diagnosis: data.diagnosis,
           clinicalNotes: data.clinicalNotes,
           recommendations: data.recommendations,
-          aiSummary: null,
+          aiSummary: data.aiSummary ?? null,
         },
         create: {
           appointmentId: appointment.id,
           diagnosis: data.diagnosis,
           clinicalNotes: data.clinicalNotes,
           recommendations: data.recommendations,
-          aiSummary: null,
+          aiSummary: data.aiSummary ?? null,
         },
       });
       if (appointment.status === AppointmentStatus.CONFIRMED) {

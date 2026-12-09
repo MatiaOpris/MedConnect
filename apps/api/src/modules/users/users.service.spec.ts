@@ -26,9 +26,6 @@ const mockPrisma = {
     findUnique: jest.fn(),
     update: jest.fn(),
   },
-  medicalRecord: {
-    upsert: jest.fn(),
-  },
 };
 
 describe('UsersService', () => {
@@ -91,28 +88,6 @@ describe('UsersService', () => {
         service.updateContactInfo('id-inexistent', { firstName: 'Gheorghe' }),
       ).rejects.toThrow(NotFoundException);
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('updateMedicalRecord', () => {
-    it('upsert-ează fișa medicală a pacientului', async () => {
-      const record = {
-        allergies: ['Polen'],
-        chronicConditions: [],
-        currentMedications: ['Noliprel'],
-      };
-      mockPrisma.medicalRecord.upsert.mockResolvedValue({ patientId: 'uuid-1', ...record });
-
-      const result = await service.updateMedicalRecord('uuid-1', record);
-
-      expect(mockPrisma.medicalRecord.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { patientId: 'uuid-1' },
-          update: record,
-          create: { patientId: 'uuid-1', ...record },
-        }),
-      );
-      expect(result.allergies).toEqual(['Polen']);
     });
   });
 });

@@ -1,4 +1,5 @@
 import { UserRole, DoctorApprovalStatus, AppointmentStatus, ConsultationType, DayOfWeek } from '../enums/index';
+import type { DoctorSearchSort } from '../schemas/index';
 
 export interface User {
   id: string;
@@ -53,8 +54,10 @@ export interface DoctorSearchQuery {
   query?: string;
   specialtyId?: string;
   city?: string;
+  consultationType?: ConsultationType;
   page?: number;
   limit?: number;
+  sort?: DoctorSearchSort;
 }
 
 export interface Appointment {
@@ -94,6 +97,16 @@ export interface MedicalRecord {
   chronicConditions: string[];
   currentMedications: string[];
   updatedAt: string;
+}
+
+/** Dosarul medical servit pacientului (și, prin #183, medicului); updatedAt e null când nu există încă un rând. */
+export interface MedicalRecordView {
+  patientId: string;
+  patient: { firstName: string; lastName: string };
+  allergies: string[];
+  chronicConditions: string[];
+  currentMedications: string[];
+  updatedAt: string | null;
 }
 
 export interface AuthResponse {

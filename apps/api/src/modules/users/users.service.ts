@@ -54,12 +54,4 @@ export class UsersService {
       },
     });
   }
-
-  async updateMedicalRecord(patientId: string, data: { allergies: string[]; chronicConditions: string[]; currentMedications: string[] }) {
-    return this.prisma.medicalRecord.upsert({
-      where: { patientId },
-      update: data,
-      create: { patientId, ...data },
-    });
-  }
 }

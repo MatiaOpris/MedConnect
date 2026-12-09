@@ -1,3 +1,4 @@
+import type { DoctorSearchSort } from '@medconnect/shared';
 import { ApiError, fetchApi } from '@/services/api';
 
 export interface DoctorProfileDetails {
@@ -39,12 +40,35 @@ export interface SpecialtyItem {
   description?: string | null;
 }
 
+export type ConsultationTypeValue = 'ONLINE' | 'IN_PERSON';
+
+export const consultationLabels: Record<ConsultationTypeValue, string> = {
+  ONLINE: 'Online',
+  IN_PERSON: 'La cabinet',
+};
+
 export interface DoctorSearchParams {
   query?: string;
   specialtyId?: string;
   city?: string;
+  consultationType?: ConsultationTypeValue;
   page?: number;
   limit?: number;
+  sort?: DoctorSearchSort;
+}
+
+/** Sortare după nume de familie, apoi prenume, apoi id (ca API-ul); folosită de fallback și mock-uri. */
+export function sortDoctorsByName<T extends { id: string; user: { firstName: string; lastName: string } }>(
+  doctors: T[],
+  sort: DoctorSearchSort = 'name_asc',
+): T[] {
+  const dir = sort === 'name_desc' ? -1 : 1;
+  return [...doctors].sort(
+    (a, b) =>
+      dir * a.user.lastName.localeCompare(b.user.lastName, 'ro') ||
+      dir * a.user.firstName.localeCompare(b.user.firstName, 'ro') ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 export const FALLBACK_SPECIALTIES: SpecialtyItem[] = [
@@ -164,8 +188,10 @@ export async function searchDoctors(params: DoctorSearchParams = {}): Promise<Do
   if (params.query?.trim()) queryParts.push(`query=${encodeURIComponent(params.query.trim())}`);
   if (params.specialtyId?.trim()) queryParts.push(`specialtyId=${encodeURIComponent(params.specialtyId.trim())}`);
   if (params.city?.trim()) queryParts.push(`city=${encodeURIComponent(params.city.trim())}`);
+  if (params.consultationType) queryParts.push(`consultationType=${encodeURIComponent(params.consultationType)}`);
   if (params.page) queryParts.push(`page=${params.page}`);
   if (params.limit) queryParts.push(`limit=${params.limit}`);
+  if (params.sort) queryParts.push(`sort=${encodeURIComponent(params.sort)}`);
 
   const qs = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
   try {
@@ -198,13 +224,22 @@ export async function searchDoctors(params: DoctorSearchParams = {}): Promise<Do
       filtered = filtered.filter((d) => d.city.toLowerCase().includes(city));
     }
 
+    if (params.consultationType) {
+      const wanted = params.consultationType;
+      filtered = filtered.filter((d) => d.consultationTypes.some((t) => t.type === wanted));
+    }
+
+    const page = params.page ?? 1;
+    const limit = params.limit ?? 10;
+    const sorted = sortDoctorsByName(filtered, params.sort);
+
     return {
-      data: filtered,
+      data: sorted.slice((page - 1) * limit, page * limit),
       meta: {
-        total: filtered.length,
-        page: 1,
-        limit: 10,
-        totalPages: Math.ceil(filtered.length / 10) || 1,
+        total: sorted.length,
+        page,
+        limit,
+        totalPages: Math.ceil(sorted.length / limit),
       },
     };
   }
