@@ -67,6 +67,16 @@ export const RegisterPage: React.FC = () => {
       title="Create account"
       subtitle="Sign up to access the MedConnect healthcare portal"
       footer={
+        <div className="space-y-2">
+        <p>
+          Are you a doctor?{' '}
+          <Link
+            to="/register/doctor"
+            className="font-semibold text-emerald-600 hover:text-emerald-700 hover:underline"
+          >
+            Register your cabinet
+          </Link>
+        </p>
         <p>
           Already have an account?{' '}
           <Link
@@ -76,6 +86,7 @@ export const RegisterPage: React.FC = () => {
             Sign in
           </Link>
         </p>
+        </div>
       }
     >
       {apiError && (

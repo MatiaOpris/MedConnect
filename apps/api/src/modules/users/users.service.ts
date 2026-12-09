@@ -54,7 +54,6 @@ export class UsersService {
       },
     });
   }
-
   async exportUserData(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -100,13 +99,5 @@ export class UsersService {
     // Relațiile (profil medic, dosar, programări, recenzii) se șterg în cascadă.
     await this.prisma.user.delete({ where: { id: userId } });
     return { success: true };
-  }
-
-  async updateMedicalRecord(patientId: string, data: { allergies: string[]; chronicConditions: string[]; currentMedications: string[] }) {
-    return this.prisma.medicalRecord.upsert({
-      where: { patientId },
-      update: data,
-      create: { patientId, ...data },
-    });
   }
 }

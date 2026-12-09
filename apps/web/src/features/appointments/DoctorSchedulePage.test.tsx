@@ -86,6 +86,25 @@ describe('Doctor appointments', () => {
     expect(screen.queryByRole('button', { name: 'Confirmă' })).not.toBeInTheDocument();
   });
 
+  it('lets the doctor reschedule a confirmed appointment', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText('Stare'), 'CONFIRMED');
+    await user.click(screen.getByRole('button', { name: 'Modifică data' }));
+    await user.type(screen.getByLabelText('Noua dată și oră'), '2030-01-03T11:00');
+    await user.click(screen.getByRole('button', { name: 'Salvează modificarea' }));
+    expect(await screen.findByText('Programarea pentru Sarah Connor a fost reprogramată.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByLabelText('Noua dată și oră')).not.toBeInTheDocument();
+  });
+
+  it('lets the doctor cancel a confirmed appointment', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText('Stare'), 'CONFIRMED');
+    await user.click(screen.getByRole('button', { name: 'Anulează programarea' }));
+    expect(await screen.findByText('Programarea pentru Sarah Connor a fost anulată.')).toHaveAttribute('role', 'status');
+  });
+
   it('keeps the reason after a failed action and lets the doctor retry', async () => {
     server.use(http.patch('/api/appointments/demo-pending/reject', () => HttpResponse.json({}, { status: 503 }), { once: true }));
     const user = userEvent.setup();

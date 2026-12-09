@@ -281,13 +281,29 @@ export function AppointmentsPage() {
                   )}
 
                   {/* Consultation Notes if present */}
-                  {activeTab === 'past' && app.consultationNote?.recommendations && (
-                    <div className="text-sm bg-muted/40 p-3 rounded-lg border space-y-1">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs uppercase tracking-wider">
-                        <FileText className="h-3.5 w-3.5 text-primary" />
-                        Recomandări medicale:
-                      </div>
-                      <p className="text-foreground text-sm">{app.consultationNote.recommendations}</p>
+                  {activeTab === 'past' && app.consultationNote && (
+                    <div className="space-y-3">
+                      {app.consultationNote.diagnosis?.trim() && (
+                        <section aria-label="Diagnostic" className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+                          <h4 className="font-semibold">Diagnostic</h4>
+                          <p className="whitespace-pre-wrap break-words">{app.consultationNote.diagnosis}</p>
+                        </section>
+                      )}
+                      {app.consultationNote.recommendations?.trim() && (
+                        <section aria-label="Recomandări medicale" className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+                          <h4 className="flex items-center gap-1.5 font-semibold">
+                            <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            Recomandări medicale
+                          </h4>
+                          <p className="whitespace-pre-wrap break-words">{app.consultationNote.recommendations}</p>
+                        </section>
+                      )}
+                      {app.consultationNote.aiSummary?.trim() && (
+                        <section aria-label="Rezumat pe înțelesul tău (AI)" className="space-y-1 rounded-lg border bg-secondary p-3 text-sm text-secondary-foreground">
+                          <h4 className="font-semibold">Rezumat pe înțelesul tău (AI)</h4>
+                          <p className="whitespace-pre-wrap break-words">{app.consultationNote.aiSummary}</p>
+                        </section>
+                      )}
                     </div>
                   )}
 
