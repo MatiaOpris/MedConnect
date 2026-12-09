@@ -9,7 +9,7 @@ export class DoctorsController {
   constructor(private readonly doctorsService: DoctorsService) {}
 
   @Get('search')
-  @ApiOperation({ summary: 'Căutare medici aprobați după nume, specialitate, oraș' })
+  @ApiOperation({ summary: 'Căutare medici aprobați după nume, specialitate, oraș și tip de consultație' })
   async search(@Query() query: DoctorSearchInput) {
     const validated = doctorSearchSchema.parse(query);
     return this.doctorsService.searchDoctors(validated);

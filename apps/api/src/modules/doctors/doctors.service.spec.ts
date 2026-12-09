@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DoctorApprovalStatus } from '@prisma/client';
+import { ConsultationType } from '@medconnect/shared';
 import { DoctorsService } from './doctors.service';
 import { PrismaService } from '../../database/prisma.service';
 
@@ -124,5 +125,67 @@ describe('DoctorsService.searchDoctors', () => {
 
     expect(lastFindManyArgs()).toMatchObject({ skip: 20, take: 10 });
     expect(result.meta).toEqual({ total: 25, page: 3, limit: 10, totalPages: 3 });
+  });
+
+  it('fără sort folosește ordinea name_asc', async () => {
+    await service.searchDoctors({ page: 1, limit: 10 });
+
+    expect(lastFindManyArgs().orderBy).toEqual([
+      { user: { lastName: 'asc' } },
+      { user: { firstName: 'asc' } },
+      { id: 'asc' },
+    ]);
+  });
+
+  it('sort name_desc inversează numele și păstrează id asc', async () => {
+    await service.searchDoctors({ page: 1, limit: 10, sort: 'name_desc' });
+
+    expect(lastFindManyArgs().orderBy).toEqual([
+      { user: { lastName: 'desc' } },
+      { user: { firstName: 'desc' } },
+      { id: 'asc' },
+    ]);
+  });
+
+  it('ultima pagină parțială dă totalPages corect', async () => {
+    mockPrisma.doctorProfile.count.mockResolvedValue(21);
+
+    const result = await service.searchDoctors({ page: 3, limit: 10 });
+
+    expect(result.meta).toEqual({ total: 21, page: 3, limit: 10, totalPages: 3 });
+  });
+
+  it('o pagină peste ultima calculează skip corect', async () => {
+    mockPrisma.doctorProfile.count.mockResolvedValue(3);
+
+    const result = await service.searchDoctors({ page: 5, limit: 2 });
+
+    expect(lastFindManyArgs()).toMatchObject({ skip: 8, take: 2 });
+    expect(result.meta).toEqual({ total: 3, page: 5, limit: 2, totalPages: 2 });
+  });
+
+  it('filtrează după tipul de consultație, combinat cu celelalte filtre', async () => {
+    await service.searchDoctors({
+      consultationType: ConsultationType.ONLINE,
+      city: 'cluj',
+      specialtyId: 'spec-1',
+      query: 'ion',
+      page: 1,
+      limit: 10,
+    });
+
+    const expected = expect.objectContaining({
+      consultationTypes: { some: { type: 'ONLINE' } },
+      city: { contains: 'cluj', mode: 'insensitive' },
+      specialties: { some: { specialtyId: 'spec-1' } },
+    });
+    expect(lastFindManyArgs().where).toEqual(expected);
+    expect(mockPrisma.doctorProfile.count).toHaveBeenCalledWith({ where: expected });
+  });
+
+  it('fără tip de consultație, where nu conține consultationTypes', async () => {
+    await service.searchDoctors({ city: 'cluj', page: 1, limit: 10 });
+
+    expect(lastFindManyArgs().where).not.toHaveProperty('consultationTypes');
   });
 });
