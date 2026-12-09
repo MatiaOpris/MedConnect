@@ -153,7 +153,7 @@ export class AppointmentsService {
 
   async rejectAppointment(appointmentId: string, doctorUserId: string, reason?: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
-    this.assertPending(appointment.status, 'rejected');
+    this.assertPending(appointment.status, 'refuzată');
     const rejected = await this.prisma.appointment.update({
       where: { id: appointment.id },
       data: {
