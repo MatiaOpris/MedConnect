@@ -291,6 +291,7 @@ export async function seedDoctors(
             phoneNumber: d.phoneNumber,
             role: Role.DOCTOR,
             gdprConsent: true,
+            gdprConsentAt: new Date(),
           },
         });
         if (user.role !== Role.DOCTOR) {

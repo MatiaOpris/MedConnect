@@ -18,6 +18,7 @@ servers:
     description: Local backend
 tags:
   - name: Auth
+  - name: Users
   - name: Specialties
   - name: Doctors
   - name: Appointments
@@ -171,6 +172,63 @@ paths:
                 properties:
                   user: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/users/me/export:
+    get:
+      tags: [Users]
+      summary: Export my personal data (GDPR)
+      description: |
+        Any role. Returns everything stored about the logged in user as a downloadable JSON file:
+        account (no password hash), consent with its date, medical record, own appointments
+        (doctor, specialty, status, times, price, type and the patient-visible part of the notes:
+        diagnosis, recommendations, aiSummary; never the doctor's clinicalNotes) and own reviews.
+        Doctors also get their doctorProfile, without any data about their patients.
+      responses:
+        '200':
+          description: The export file
+          headers:
+            Content-Disposition:
+              description: Download as a file
+              schema: { type: string, example: 'attachment; filename="medconnect-export-2026-12-07.json"' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataExport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/users/me:
+    delete:
+      tags: [Users]
+      summary: Delete my account (patients only)
+      description: |
+        Requires the current password. In one transaction: future PENDING/CONFIRMED appointments are
+        cancelled (reason "Cont șters de pacient"), the medical record and reviews are deleted and the
+        user is anonymized (not removed, so past appointments and their notes stay for medical
+        integrity). The auth cookie is cleared and older tokens of this account stop working.
+        Doctor and admin accounts are deleted through an administrator (403).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, example: Parola123 }
+      responses:
+        '200':
+          description: Account deleted, cookie cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Contul a fost șters. Datele personale au fost eliminate, iar istoricul consultațiilor a fost anonimizat. }
+                  cancelledAppointments: { type: integer, example: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Not logged in, or wrong password
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/specialties:
     get:
       tags: [Specialties]
@@ -1032,6 +1090,101 @@ components:
         phoneNumber: { type: string, nullable: true, example: '+40721000111' }
         role: { $ref: '#/components/schemas/UserRole' }
         gdprConsent: { type: boolean, example: true }
+    DataExport:
+      type: object
+      properties:
+        exportedAt: { type: string, format: date-time }
+        account:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            firstName: { type: string }
+            lastName: { type: string }
+            phoneNumber: { type: string, nullable: true }
+            role: { $ref: '#/components/schemas/UserRole' }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        consent:
+          type: object
+          properties:
+            gdprConsent: { type: boolean, example: true }
+            gdprConsentAt: { type: string, format: date-time, nullable: true }
+        medicalRecord:
+          type: object
+          nullable: true
+          properties:
+            allergies: { type: array, items: { type: string } }
+            chronicConditions: { type: array, items: { type: string } }
+            currentMedications: { type: array, items: { type: string } }
+            updatedAt: { type: string, format: date-time }
+        appointments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              doctor:
+                type: object
+                properties:
+                  name: { type: string, example: Ana Ionescu }
+                  clinicName: { type: string }
+                  city: { type: string }
+              specialty: { type: string, example: Cardiologie }
+              type: { $ref: '#/components/schemas/ConsultationType' }
+              status: { $ref: '#/components/schemas/AppointmentStatus' }
+              startTime: { type: string, format: date-time }
+              endTime: { type: string, format: date-time }
+              price: { type: string, example: '120' }
+              cancellationReason: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+              consultationNote:
+                type: object
+                nullable: true
+                properties:
+                  diagnosis: { type: string }
+                  recommendations: { type: string }
+                  aiSummary: { type: string, nullable: true }
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+        reviews:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              doctor: { type: string, example: Ana Ionescu }
+              rating: { type: integer, minimum: 1, maximum: 5 }
+              comment: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+        doctorProfile:
+          type: object
+          description: Only for doctors
+          properties:
+            clinicName: { type: string }
+            city: { type: string }
+            experienceYears: { type: integer }
+            consultationFee: { type: string, example: '150' }
+            approvalStatus: { $ref: '#/components/schemas/DoctorApprovalStatus' }
+            bio: { type: string, nullable: true }
+            specialties: { type: array, items: { type: string } }
+            consultationTypes:
+              type: array
+              items:
+                type: object
+                properties:
+                  type: { $ref: '#/components/schemas/ConsultationType' }
+                  durationMinutes: { type: integer }
+                  price: { type: string }
+            weeklySchedules:
+              type: array
+              items:
+                type: object
+                properties:
+                  dayOfWeek: { $ref: '#/components/schemas/DayOfWeek' }
+                  startTime: { type: string }
+                  endTime: { type: string }
+                  isBreak: { type: boolean }
     AuthResponse:
       type: object
       properties:
