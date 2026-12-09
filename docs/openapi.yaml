@@ -431,6 +431,134 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DoctorProfile' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/me/breaks:
+    get:
+      tags: [Doctors]
+      summary: Daily breaks of the logged in doctor
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Break' }
+    post:
+      tags: [Doctors]
+      summary: Add one
+      description: A break cannot overlap another break on the same day. The calendar offers no slot that touches a break.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BreakInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Break' }
+        '400': { description: Invalid data }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/breaks/{id}:
+    patch:
+      tags: [Doctors]
+      summary: Change one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BreakInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Break' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Doctors]
+      summary: Delete one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/me/leaves:
+    get:
+      tags: [Doctors]
+      summary: Leave days of the logged in doctor
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Leave' }
+    post:
+      tags: [Doctors]
+      summary: Add one
+      description: Dates are included. A leave cannot overlap another leave or end in the past. The calendar returns no slots in these days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Leave' }
+        '400': { description: Invalid data }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/leaves/{id}:
+    patch:
+      tags: [Doctors]
+      summary: Change one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Leave' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Doctors]
+      summary: Delete one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/doctors/{id}/availability:
     get:
       tags: [Doctors]
@@ -854,6 +982,33 @@ components:
         message: { type: string, example: The selected slot overlaps with another appointment of the doctor. }
     UserRole: { type: string, enum: [PATIENT, DOCTOR, ADMIN] }
     DayOfWeek: { type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] }
+    BreakInput:
+      type: object
+      required: [dayOfWeek, startTime, endTime]
+      properties:
+        dayOfWeek: { $ref: '#/components/schemas/DayOfWeek' }
+        startTime: { type: string, example: '12:00' }
+        endTime: { type: string, example: '13:00' }
+    Break:
+      allOf:
+        - { $ref: '#/components/schemas/BreakInput' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            doctorId: { type: string, format: uuid }
+    LeaveInput:
+      type: object
+      required: [startDate, endDate]
+      properties:
+        startDate: { type: string, format: date, example: '2026-12-24' }
+        endDate: { type: string, format: date, example: '2026-12-31' }
+        reason: { type: string, nullable: true, maxLength: 200, example: Holiday }
+    Leave:
+      allOf:
+        - { $ref: '#/components/schemas/LeaveInput' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
     WeeklyScheduleSlot:
       type: object
       properties:

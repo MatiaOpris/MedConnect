@@ -15,6 +15,11 @@ export interface BusyInterval {
   endTime: Date;
 }
 
+export interface LeaveInterval {
+  startDate: string; // "YYYY-MM-DD", included
+  endDate: string; // included
+}
+
 export interface Slot {
   startTime: string; // ISO, UTC
   endTime: string;
@@ -71,13 +76,17 @@ export function computeSlots(options: {
   durationMinutes: number;
   schedule: ScheduleRow[];
   appointments: BusyInterval[];
+  leaves?: LeaveInterval[];
   now?: Date;
   timeZone?: string;
 }): Slot[] {
-  const { from, to, durationMinutes, schedule, appointments, now = new Date(), timeZone = CLINIC_TIME_ZONE } = options;
+  const { from, to, durationMinutes, schedule, appointments, leaves = [], now = new Date(), timeZone = CLINIC_TIME_ZONE } = options;
   const slots: Slot[] = [];
 
   for (const date of listDates(from, to)) {
+    // A day off: no slots at all, free or busy
+    if (leaves.some((leave) => date >= leave.startDate && date <= leave.endDate)) continue;
+
     const day = DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
     const rows = schedule.filter((row) => row.dayOfWeek === day);
     const breaks = rows.filter((row) => row.isBreak);
