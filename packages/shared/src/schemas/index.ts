@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UserRole, ConsultationType, DayOfWeek } from '../enums/index';
+import { UserRole, ConsultationType, DayOfWeek, DoctorApprovalStatus } from '../enums/index';
 
 const emailSchema = z
   .string()
@@ -335,6 +335,15 @@ export const updateDoctorProfileSchema = z
   });
 
 export type UpdateDoctorProfileInput = z.infer<typeof updateDoctorProfileSchema>;
+
+// The admin can approve or suspend a doctor, but not send the account back to PENDING
+export const updateDoctorStatusSchema = z.object({
+  status: z.enum([DoctorApprovalStatus.APPROVED, DoctorApprovalStatus.SUSPENDED], {
+    errorMap: () => ({ message: 'Status must be APPROVED or SUSPENDED' }),
+  }),
+});
+
+export type UpdateDoctorStatusInput = z.infer<typeof updateDoctorStatusSchema>;
 
 const specialtyNameSchema = z
   .string()
