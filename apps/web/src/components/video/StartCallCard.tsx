@@ -9,7 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui
 
 export function StartCallCard() {
   const navigate = useNavigate();
-  const [userName, setUserName] = useState('');
+  const [userName, setUserName] = useState(() => {
+    try {
+      return localStorage.getItem('medconnect-video-name')?.trim() || 'Utilizator MedConnect';
+    } catch {
+      return 'Utilizator MedConnect';
+    }
+  });
   const [roomCode, setRoomCode] = useState('');
   const [error, setError] = useState('');
   const startCall = useMutation({
