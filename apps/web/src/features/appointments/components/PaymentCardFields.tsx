@@ -19,7 +19,7 @@ export function PaymentCardFields() {
       <div className="min-w-0 space-y-1.5">
         <label className="block text-sm font-medium text-foreground">Număr card</label>
         <div className={fieldClassName}>
-          <CardNumberElement options={{ style: cardFieldStyle }} />
+          <CardNumberElement options={{ style: cardFieldStyle, placeholder: '4242 4242 4242 4242' }} />
         </div>
       </div>
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

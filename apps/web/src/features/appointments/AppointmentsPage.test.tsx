@@ -13,7 +13,9 @@ import { videoAvailability } from './appointmentVideo';
 vi.mock('@/components/video/VideoCall', () => ({ VideoCall: () => null }));
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn().mockResolvedValue({ confirmCardPayment: vi.fn().mockResolvedValue({}) }) }));
 vi.mock('@stripe/react-stripe-js', () => ({
-  CardElement: () => <div aria-label="test card field" />,
+  CardNumberElement: () => <div aria-label="test card number field" />,
+  CardExpiryElement: () => <div aria-label="test card expiry field" />,
+  CardCvcElement: () => <div aria-label="test card security code field" />,
   Elements: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useStripe: () => ({ confirmCardSetup: vi.fn().mockResolvedValue({ setupIntent: { id: 'seti_test_replacement' } }) }),
   useElements: () => ({ getElement: () => ({}) }),
@@ -154,14 +156,14 @@ describe('AppointmentsPage', () => {
     );
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByText(/plată eșuată/i)).toBeInTheDocument();
+    expect(await screen.findByText(/plata nu a reușit/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reîncearcă plata' }));
     await waitFor(() => expect(retried).toBe(true));
     await user.click(screen.getByRole('button', { name: /istoric & anulate/i }));
-    expect(await screen.findByText(/Rambursare în așteptare/)).toBeInTheDocument();
+    expect(await screen.findByText(/Rambursare în curs/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /programări viitoare/i }));
-    await user.click(screen.getByRole('button', { name: 'Actualizează cardul de test' }));
-    await user.click(await screen.findByRole('button', { name: 'Salvează cardul de test' }));
+    await user.click(screen.getByRole('button', { name: 'Actualizează cardul' }));
+    await user.click(await screen.findByRole('button', { name: 'Salvează cardul' }));
     await waitFor(() => { expect(replacedMethod).toBe(true); expect(retried).toBe(true); });
   });
 

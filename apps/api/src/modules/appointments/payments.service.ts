@@ -63,7 +63,11 @@ export class PaymentsService {
         metadata: { medconnectAppointmentId: appt.id, medconnectPaymentAttempt: String(paymentAttempt), medconnectTestPayment: 'true' },
         description: `MedConnect test appointment ${appt.id}`,
       }, { idempotencyKey: `medconnect-appointment-${appt.id}-attempt-${paymentAttempt}` });
-      const saved = await this.prisma.appointment.updateMany({ where: { id: appt.id, status: AppointmentStatus.PENDING, doctorApprovedAt: { not: null }, paymentStatus: PaymentStatus.PROCESSING, paymentAttempt }, data: { stripePaymentIntentId: intent.id, paymentStatus: PaymentStatus.PROCESSING, paymentUpdatedAt: new Date() } });
+      const finalStatus = intent.status === 'succeeded' ? PaymentStatus.PAID
+        : intent.status === 'requires_action' ? PaymentStatus.REQUIRES_ACTION
+          : intent.status === 'requires_payment_method' ? PaymentStatus.PAYMENT_FAILED
+            : PaymentStatus.PROCESSING;
+      const saved = await this.prisma.appointment.updateMany({ where: { id: appt.id, status: AppointmentStatus.PENDING, doctorApprovedAt: { not: null }, paymentStatus: PaymentStatus.PROCESSING, paymentAttempt }, data: { stripePaymentIntentId: intent.id, paymentStatus: finalStatus, ...(finalStatus === PaymentStatus.PAID ? { status: AppointmentStatus.CONFIRMED } : {}), paymentUpdatedAt: new Date() } });
       const current = await this.prisma.appointment.findUnique({ where: { id: appt.id } });
       if (!saved.count && current?.status === AppointmentStatus.CANCELLED) return this.cancelUnsettledPayment(appt.id, intent.id);
       return { ...(current ? this.safeAppointment(current) : null), ...(exposeAction && intent.status === 'requires_action' ? { clientSecret: intent.client_secret, publishableKey: process.env.STRIPE_PUBLISHABLE_KEY } : {}) };
@@ -71,7 +75,11 @@ export class PaymentsService {
       const e = error as Stripe.errors.StripeError;
       const intent = (e as Stripe.errors.StripeCardError).payment_intent;
       if (intent && typeof intent !== 'string') {
-        const saved = await this.prisma.appointment.updateMany({ where: { id: appt.id, status: AppointmentStatus.PENDING, doctorApprovedAt: { not: null }, paymentStatus: PaymentStatus.PROCESSING, paymentAttempt }, data: { stripePaymentIntentId: intent.id, paymentStatus: PaymentStatus.PROCESSING, paymentUpdatedAt: new Date() } });
+        const finalStatus = intent.status === 'succeeded' ? PaymentStatus.PAID
+          : intent.status === 'requires_action' ? PaymentStatus.REQUIRES_ACTION
+            : intent.status === 'requires_payment_method' ? PaymentStatus.PAYMENT_FAILED
+              : PaymentStatus.PROCESSING;
+        const saved = await this.prisma.appointment.updateMany({ where: { id: appt.id, status: AppointmentStatus.PENDING, doctorApprovedAt: { not: null }, paymentStatus: PaymentStatus.PROCESSING, paymentAttempt }, data: { stripePaymentIntentId: intent.id, paymentStatus: finalStatus, ...(finalStatus === PaymentStatus.PAID ? { status: AppointmentStatus.CONFIRMED } : {}), paymentUpdatedAt: new Date() } });
         const current = await this.prisma.appointment.findUnique({ where: { id: appt.id } });
         if (!saved.count && current?.status === AppointmentStatus.CANCELLED) return this.cancelUnsettledPayment(appt.id, intent.id);
         return { ...(current ? this.safeAppointment(current) : null), ...(exposeAction && intent.status === 'requires_action' ? { clientSecret: intent.client_secret, publishableKey: process.env.STRIPE_PUBLISHABLE_KEY } : {}) };
@@ -119,7 +127,10 @@ export class PaymentsService {
     }
     if (appt.paymentStatus !== PaymentStatus.REFUND_PENDING || !appt.stripePaymentIntentId) throw new ConflictException('Only a paid appointment can be refunded.');
     const refund = await this.client.refunds.create({ payment_intent: appt.stripePaymentIntentId, metadata: { medconnectAppointmentId: appt.id } }, { idempotencyKey: `medconnect-refund-${appt.id}` });
-    await this.prisma.appointment.updateMany({ where: { id: appt.id, paymentStatus: PaymentStatus.REFUND_PENDING }, data: { stripeRefundId: refund.id, paymentUpdatedAt: new Date() } });
+    const refundStatus = refund.status === 'succeeded' ? PaymentStatus.REFUNDED
+      : refund.status === 'failed' || refund.status === 'canceled' ? PaymentStatus.REFUND_FAILED
+        : PaymentStatus.REFUND_PENDING;
+    await this.prisma.appointment.updateMany({ where: { id: appt.id, paymentStatus: PaymentStatus.REFUND_PENDING }, data: { stripeRefundId: refund.id, paymentStatus: refundStatus, paymentUpdatedAt: new Date() } });
     const updated = await this.prisma.appointment.findUnique({ where: { id: appt.id } });
     return updated ? this.safeAppointment(updated) : null;
   }

@@ -29,7 +29,9 @@ const mockDoctor: DoctorProfileDetails = {
 
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn().mockResolvedValue({ confirmCardPayment: vi.fn().mockResolvedValue({}) }) }));
 vi.mock('@stripe/react-stripe-js', () => ({
-  CardElement: () => <div aria-label="test card field" />,
+  CardNumberElement: () => <div aria-label="test card number field" />,
+  CardExpiryElement: () => <div aria-label="test card expiry field" />,
+  CardCvcElement: () => <div aria-label="test card security code field" />,
   Elements: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useStripe: () => ({ confirmCardSetup: vi.fn().mockResolvedValue({ setupIntent: { id: 'seti_test_1' } }) }),
   useElements: () => ({ getElement: () => ({}) }),
@@ -86,7 +88,7 @@ describe('AppointmentCalendar', () => {
 
     expect(screen.getByText('Sumar Rezervare')).toBeInTheDocument();
     expect(screen.getByText(/Dr\. Andrei Popescu/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /adaugă card de test și solicită/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /adaugă cardul și solicită/i })).toBeInTheDocument();
   });
 
   it('sets up a test method without charging and then submits the appointment request', async () => {
@@ -97,9 +99,9 @@ describe('AppointmentCalendar', () => {
     const slotButton = screen.getByRole('button', { name: /ora 09:00 - liber/i });
     await user.click(slotButton);
 
-    await user.click(screen.getByRole('button', { name: /adaugă card de test și solicită/i }));
-    expect(await screen.findByText(/nu se va face nicio debitare acum/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /salvează metoda de test/i }));
+    await user.click(screen.getByRole('button', { name: /adaugă cardul și solicită/i }));
+    expect(await screen.findByText(/cardul va fi debitat după aprobarea programării/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /salvează cardul/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/programare realizată cu succes/i)).toBeInTheDocument();
