@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/text-input';
 import { useAuth } from '../auth/context/AuthContext';
 import { profileApi, type ContactProfile } from './profileApi';
 import { AccountDataActions } from './AccountDataActions';
+import { DoctorProfileEditor } from './DoctorProfileEditor';
 
 const profileFormSchema = z.object({ firstName: profileNameSchema, lastName: profileNameSchema, phoneNumber: profilePhoneSchema });
 type ProfileFields = z.infer<typeof profileFormSchema>;
@@ -78,12 +79,16 @@ export function ProfilePage() {
   const profile = useQuery({
     queryKey: ['contact-profile', user?.id],
     queryFn: () => profileApi.get(token),
-    enabled: !!user,
+    enabled: !!user && user.role !== 'doctor',
     gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: false,
     retry: false,
   });
+
+  if (user?.role === 'doctor') {
+    return <><DoctorProfileEditor key={user.id} /><AccountDataActions /></>;
+  }
 
   return (
     <>
