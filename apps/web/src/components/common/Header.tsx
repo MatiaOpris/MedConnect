@@ -40,7 +40,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 h-16">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 md:h-16 md:flex-nowrap md:py-0">
         {/* Brand Logo */}
         <Link to="/" className="flex items-center gap-2.5 font-bold text-lg sm:text-xl tracking-tight text-primary shrink-0">
           <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
@@ -52,7 +52,7 @@ export function Header() {
         {/* Unified Single-Row Navigation */}
         <nav
           aria-label="Navigare principală"
-          className="flex items-center gap-1 sm:gap-1.5 md:gap-2 text-sm font-medium overflow-x-auto no-scrollbar py-1"
+          className="order-3 flex w-full items-center gap-1 sm:gap-1.5 md:order-none md:w-auto md:gap-2 text-sm font-medium overflow-x-auto no-scrollbar py-1"
         >
           <NavLink to="/search" className={navLinkClass}>
             <Search className="h-4 w-4" />
@@ -73,7 +73,7 @@ export function Header() {
 
           {isAuthenticated && (
             <>
-              <NavLink to="/dashboard" className={navLinkClass}>
+              <NavLink to={role === 'admin' ? '/admin' : '/dashboard'} className={navLinkClass}>
                 <LayoutDashboard className="h-4 w-4" />
                 <span>{dashboardLabel}</span>
               </NavLink>

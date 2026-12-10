@@ -23,11 +23,21 @@ import {
   registerDoctorSchema,
   loginSchema,
 } from '@medconnect/shared';
+import { parseBody } from '../../common/validation/parse-body';
+import {
+  PasswordResetService,
+  FORGOT_PASSWORD_MESSAGE,
+  RESET_PASSWORD_SUCCESS_MESSAGE,
+} from './password-reset.service';
+import { forgotPasswordSchema, resetPasswordSchema } from './password-reset.schemas';
 
 @ApiTags('Autentificare')
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private passwordResetService: PasswordResetService,
+  ) {}
 
   private setAuthCookie(res: Response, token: string) {
     res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
@@ -80,6 +90,26 @@ export class AuthController {
   async logout(@Res({ passthrough: true }) res: Response) {
     res.clearCookie(AUTH_COOKIE_NAME, authCookieBaseOptions());
     return { message: 'Deconectare efectuată cu succes' };
+  }
+
+  @Post('forgot-password')
+  @UseGuards(ThrottlerGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cerere de resetare a parolei (link trimis prin email)' })
+  async forgotPassword(@Body() body: unknown) {
+    const { email } = parseBody(forgotPasswordSchema, body);
+    await this.passwordResetService.requestReset(email);
+    return { message: FORGOT_PASSWORD_MESSAGE };
+  }
+
+  @Post('reset-password')
+  @UseGuards(ThrottlerGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Setarea parolei noi cu link-ul de resetare' })
+  async resetPassword(@Body() body: unknown) {
+    const { token, password } = parseBody(resetPasswordSchema, body);
+    await this.passwordResetService.resetPassword(token, password);
+    return { message: RESET_PASSWORD_SUCCESS_MESSAGE };
   }
 
   @Get('me')

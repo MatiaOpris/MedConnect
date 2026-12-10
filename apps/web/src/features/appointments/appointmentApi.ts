@@ -79,3 +79,16 @@ export function rescheduleAppointment(id: string, startTime: string) {
     body: JSON.stringify({ startTime }),
   });
 }
+
+export interface AvailabilitySlot {
+  startTime: string;
+  endTime: string;
+  status: 'FREE' | 'BUSY';
+}
+
+export function getDoctorAvailability(doctorId: string, type: ConsultationType, from: string, to: string) {
+  const qs = new URLSearchParams({ from, to, type });
+  return fetchApi<{ doctorId: string; type: string; durationMinutes: number; slots: AvailabilitySlot[] }>(
+    `/doctors/${encodeURIComponent(doctorId)}/availability?${qs.toString()}`,
+  );
+}

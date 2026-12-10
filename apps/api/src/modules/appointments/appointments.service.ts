@@ -12,6 +12,7 @@ import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput,
 import { VideoService } from '../video/video.service';
 import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
 import { PaymentsService } from './payments.service';
+import { fitsWeeklySchedule } from './appointment-schedule';
 
 // What the patient may see from a note. clinicalNotes is never included.
 const PATIENT_NOTE_SELECT = {
@@ -21,6 +22,27 @@ const PATIENT_NOTE_SELECT = {
   createdAt: true,
   updatedAt: true,
 } as const;
+
+const OVERLAP = 'Intervalul orar selectat se suprapune cu o altă programare existentă a medicului.';
+const OUTSIDE_SCHEDULE = 'Intervalul ales este în afara programului de lucru al medicului.';
+const SPECIALTY_NOT_OFFERED = 'Specialitatea selectată nu este oferită de acest medic.';
+
+const STATUS_LABELS: Record<AppointmentStatus, string> = {
+  PENDING: 'în așteptare',
+  CONFIRMED: 'confirmată',
+  REJECTED: 'refuzată',
+  CANCELLED: 'anulată',
+  COMPLETED: 'finalizată',
+};
+
+// The exclusion constraint in the database stops a second request for the same interval
+function toOverlapConflict(error: unknown): unknown {
+  const message = error instanceof Error ? error.message : '';
+  if (message.includes('no_overlapping_appointments') || message.includes('23P01')) {
+    return new ConflictException(OVERLAP);
+  }
+  return error;
+}
 
 @Injectable()
 export class AppointmentsService {
@@ -34,11 +56,20 @@ export class AppointmentsService {
   async createAppointment(patientUserId: string, data: CreateAppointmentInput) {
     const doctor = await this.prisma.doctorProfile.findUnique({
       where: { id: data.doctorId },
-      include: { consultationTypes: true },
+      include: {
+        consultationTypes: true,
+        specialties: { select: { specialtyId: true } },
+        weeklySchedules: true,
+      },
     });
 
     if (!doctor || doctor.approvalStatus !== DoctorApprovalStatus.APPROVED) {
       throw new BadRequestException('Medicul selectat nu este disponibil sau aprobat.');
+    }
+
+    // Checked here so an unknown specialty gives a clear 400 instead of a foreign key error
+    if (!doctor.specialties.some((s) => s.specialtyId === data.specialtyId)) {
+      throw new BadRequestException(SPECIALTY_NOT_OFFERED);
     }
 
     const typeConfig = doctor.consultationTypes.find((t) => t.type === data.type);
@@ -53,7 +84,14 @@ export class AppointmentsService {
     }
 
     const startTime = new Date(data.startTime);
+    if (startTime.getTime() <= Date.now()) {
+      throw new BadRequestException('Nu se pot face programări în trecut.');
+    }
     const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
+
+    if (!fitsWeeklySchedule(startTime, endTime, doctor.weeklySchedules)) {
+      throw new BadRequestException(OUTSIDE_SCHEDULE);
+    }
 
     // Pre-check for overlapping appointments to fail fast before database transaction
     const overlapping = await this.prisma.appointment.findFirst({
@@ -70,47 +108,54 @@ export class AppointmentsService {
     });
 
     if (overlapping) {
-      throw new ConflictException('Intervalul orar selectat se suprapune cu o altă programare existentă a medicului.');
+      throw new ConflictException(OVERLAP);
     }
 
+    // The room is created only after every check passed, right before the insert, so a rejected request
+    // leaves no room behind. If the insert itself loses a race, the room is unused and expires at endTime.
     let videoRoomUrl: string | undefined = undefined;
     if (data.type === ConsultationType.ONLINE) {
-      // Room name based on doctor and patient
-      const room = await this.videoService.createRoom(`${APPOINTMENT_ROOM_PREFIX}${doctor.id.slice(0, 8)}-${Date.now()}`, endTime);
-      videoRoomUrl = room.roomUrl;
+      videoRoomUrl = await this.createVideoRoomUrl(doctor.id, endTime);
     }
 
     // Atomic insert wrapped in a transaction - Postgres GiST exclusion constraint guarantees no race conditions
-    const created = await this.prisma.$transaction(async (tx) => {
-      return tx.appointment.create({
-        data: {
-          patientId: patientUserId,
-          doctorId: doctor.id,
-          specialtyId: data.specialtyId,
-          type: data.type,
-          status: AppointmentStatus.PENDING,
-          startTime,
-          endTime,
-          price,
+    try {
+      const created = await await this.prisma.$transaction(async (tx) => {
+        return tx.appointment.create({
+          data: {
+            patientId: patientUserId,
+            doctorId: doctor.id,
+            specialtyId: data.specialtyId,
+            type: data.type,
+            status: AppointmentStatus.PENDING,
+            startTime,
+            endTime,
+            price,
           currency: 'ron',
           paymentStatus: data.type === ConsultationType.ONLINE ? PaymentStatus.AWAITING_APPROVAL : PaymentStatus.NOT_CHARGED,
           ...(paymentMethod ? { stripeSetupIntentId: paymentMethod.setupIntentId, stripePaymentMethodId: paymentMethod.paymentMethodId, paymentCardBrand: paymentMethod.cardBrand, paymentCardLast4: paymentMethod.cardLast4 } : {}),
-          videoRoomUrl,
-        },
-        include: {
-          doctor: {
-            include: { user: { select: { firstName: true, lastName: true, email: true } } },
+            videoRoomUrl,
           },
-          specialty: true,
-        },
+          include: {
+            doctor: {
+              include: { user: { select: { firstName: true, lastName: true, email: true } } },
+            },
+            specialty: true,
+          },
+        });
       });
-    });
     return this.withoutPrivatePaymentIds(created);
+    } catch (error) {
+      throw toOverlapConflict(error);
+    }
   }
 
   async confirmAppointment(appointmentId: string, doctorUserId: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
-    this.assertPending(appointment.status, 'confirmed');
+    this.assertPending(appointment.status, 'confirmată');
+    if (appointment.startTime.getTime() <= Date.now()) {
+      throw new BadRequestException('Nu se poate confirma o programare care a început deja.');
+    }
     if (appointment.type === ConsultationType.ONLINE) {
       if (!this.payments) throw new BadRequestException('Test payment processing is not configured.');
       if (appointment.doctorApprovedAt) return this.withoutPrivatePaymentIds(appointment);
@@ -137,7 +182,7 @@ export class AppointmentsService {
 
   async rejectAppointment(appointmentId: string, doctorUserId: string, reason?: string) {
     const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
-    this.assertPending(appointment.status, 'rejected');
+    this.assertPending(appointment.status, 'refuzată');
     const rejected = await this.prisma.appointment.update({
       where: { id: appointment.id },
       data: {
@@ -146,14 +191,69 @@ export class AppointmentsService {
         cancellationReason: reason || 'Refuzat de medic',
       },
     });
+    await this.notifications.notifyDoctorChanged(appointment.id);
     return this.withoutPrivatePaymentIds(rejected);
+  }
+
+  async cancelAppointmentAsDoctor(appointmentId: string, doctorUserId: string, reason?: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    this.assertChangeable(appointment, 'cancelled');
+
+    const cancelled = await this.prisma.appointment.update({
+      where: { id: appointment.id },
+      data: {
+        status: AppointmentStatus.CANCELLED,
+        cancellationReason: reason || 'Anulată de medic',
+      },
+    });
+    await this.notifications.notifyDoctorChanged(appointment.id);
+    return cancelled;
+  }
+
+  async rescheduleAppointmentAsDoctor(appointmentId: string, doctorUserId: string, newStart: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    this.assertChangeable(appointment, 'rescheduled');
+
+    const startTime = new Date(newStart);
+    if (startTime.getTime() <= Date.now()) {
+      throw new BadRequestException('Noua dată trebuie să fie în viitor.');
+    }
+    const duration = appointment.endTime.getTime() - appointment.startTime.getTime();
+    const endTime = new Date(startTime.getTime() + duration);
+    const overlapping = await this.prisma.appointment.findFirst({
+      where: {
+        id: { not: appointment.id },
+        doctorId: appointment.doctorId,
+        status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.REJECTED] },
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
+      },
+    });
+    if (overlapping) {
+      throw new ConflictException('Intervalul selectat se suprapune cu o altă programare a medicului.');
+    }
+
+    try {
+      const updated = await this.prisma.appointment.update({
+        where: { id: appointment.id },
+        data: { startTime, endTime },
+      });
+      await this.notifications.notifyDoctorChanged(appointment.id, appointment.startTime);
+      return updated;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('no_overlapping_appointments') || message.includes('23P01')) {
+        throw new ConflictException('Intervalul selectat se suprapune cu o altă programare a medicului.');
+      }
+      throw error;
+    }
   }
 
   // The patient cancels their own appointment (pending or confirmed, and not started yet).
   // The status check in the reminder job means no more reminders are sent after this.
   async cancelAppointment(appointmentId: string, patientUserId: string, reason?: string) {
     const appointment = await this.findAppointmentForPatient(appointmentId, patientUserId);
-    this.assertChangeable(appointment, 'cancelled');
+    this.assertChangeable(appointment, 'anulată');
 
     const cancelled = await this.prisma.appointment.update({
       where: { id: appointment.id },
@@ -190,13 +290,18 @@ export class AppointmentsService {
   // The appointment goes back to PENDING, because the doctor has to confirm the new time.
   async rescheduleAppointment(appointmentId: string, patientUserId: string, newStart: string) {
     const appointment = await this.findAppointmentForPatient(appointmentId, patientUserId);
-    this.assertChangeable(appointment, 'rescheduled');
+    this.assertChangeable(appointment, 'reprogramată');
 
     const startTime = new Date(newStart);
     if (startTime.getTime() <= Date.now()) {
-      throw new BadRequestException('The new time must be in the future.');
+      throw new BadRequestException('Noua oră trebuie să fie în viitor.');
     }
     const endTime = new Date(startTime.getTime() + (appointment.endTime.getTime() - appointment.startTime.getTime()));
+
+    const schedule = await this.prisma.weeklySchedule.findMany({ where: { doctorId: appointment.doctorId } });
+    if (!fitsWeeklySchedule(startTime, endTime, schedule)) {
+      throw new BadRequestException(OUTSIDE_SCHEDULE);
+    }
 
     // Same rule as when creating: no overlap with other active appointments of the doctor (this one is ignored)
     const overlapping = await this.prisma.appointment.findFirst({
@@ -212,19 +317,19 @@ export class AppointmentsService {
       throw new ConflictException('The selected time overlaps with another appointment of the doctor.');
     }
 
+    const videoRoomUrl = appointment.type === ConsultationType.ONLINE
+      ? await this.createVideoRoomUrl(appointment.doctorId, endTime)
+      : undefined;
+
     try {
       const saved = await this.prisma.appointment.update({
         where: { id: appointment.id },
-        data: { startTime, endTime, status: AppointmentStatus.PENDING },
+        data: { startTime, endTime, status: AppointmentStatus.PENDING, ...(videoRoomUrl ? { videoRoomUrl } : {}) },
       });
       return this.withoutPrivatePaymentIds(saved);
     } catch (error) {
       // Two requests for the same time at once: the exclusion constraint in the database stops the second one
-      const message = error instanceof Error ? error.message : '';
-      if (message.includes('no_overlapping_appointments') || message.includes('23P01')) {
-        throw new ConflictException('The selected time overlaps with another appointment of the doctor.');
-      }
-      throw error;
+      throw toOverlapConflict(error);
     }
   }
 
@@ -310,7 +415,7 @@ export class AppointmentsService {
       throw new BadRequestException('A note cannot be saved before the appointment starts.');
     }
 
-    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset because the note changed
+    // The note and the CONFIRMED -> COMPLETED change are saved together; aiSummary is reset to null unless the request carries one (a stale summary must not survive an edit)
     return this.prisma.$transaction(async (tx) => {
       const note = await tx.consultationNote.upsert({
         where: { appointmentId: appointment.id },
@@ -318,14 +423,14 @@ export class AppointmentsService {
           diagnosis: data.diagnosis,
           clinicalNotes: data.clinicalNotes,
           recommendations: data.recommendations,
-          aiSummary: null,
+          aiSummary: data.aiSummary ?? null,
         },
         create: {
           appointmentId: appointment.id,
           diagnosis: data.diagnosis,
           clinicalNotes: data.clinicalNotes,
           recommendations: data.recommendations,
-          aiSummary: null,
+          aiSummary: data.aiSummary ?? null,
         },
       });
       if (appointment.status === AppointmentStatus.CONFIRMED) {
@@ -373,9 +478,15 @@ export class AppointmentsService {
     await this.prisma.consultationNote.delete({ where: { appointmentId: appointment.id } });
   }
 
+  private async createVideoRoomUrl(doctorId: string, endTime: Date): Promise<string> {
+    const room = await this.videoService.createRoom(`${APPOINTMENT_ROOM_PREFIX}${doctorId.slice(0, 8)}-${Date.now()}`, endTime);
+    return room.roomUrl;
+  }
+
+  // action is the Romanian participle, e.g. "confirmată"
   private assertPending(status: AppointmentStatus, action: string) {
     if (status !== AppointmentStatus.PENDING) {
-      throw new ConflictException(`Only a pending appointment can be ${action}.`);
+      throw new ConflictException(`Doar o programare în așteptare poate fi ${action}.`);
     }
   }
 
@@ -387,22 +498,43 @@ export class AppointmentsService {
   private assertChangeable(appointment: { status: AppointmentStatus; startTime: Date }, action: string) {
     const active = appointment.status === AppointmentStatus.PENDING || appointment.status === AppointmentStatus.CONFIRMED;
     if (!active) {
-      throw new ConflictException(`This appointment cannot be ${action} because it is ${appointment.status.toLowerCase()}.`);
+      throw new ConflictException(`Programarea nu poate fi ${action} deoarece este ${STATUS_LABELS[appointment.status]}.`);
     }
     if (appointment.startTime.getTime() <= Date.now()) {
-      throw new BadRequestException(`An appointment that already started cannot be ${action}.`);
+      throw new BadRequestException(`O programare care a început deja nu poate fi ${action}.`);
     }
   }
 
   private async findAppointmentForPatient(appointmentId: string, patientUserId: string) {
     const appointment = await this.prisma.appointment.findUnique({ where: { id: appointmentId } });
     if (!appointment) {
-      throw new NotFoundException('Appointment not found.');
+      throw new NotFoundException('Programarea nu a fost găsită.');
     }
     if (appointment.patientId !== patientUserId) {
-      throw new ForbiddenException('You can only change your own appointments.');
+      throw new ForbiddenException('Puteți modifica doar propriile programări.');
     }
     return appointment;
+  }
+
+  async getPatientMedicalRecord(appointmentId: string, doctorUserId: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+
+    const record = await this.prisma.medicalRecord.findUnique({
+      where: { patientId: appointment.patientId },
+      select: {
+        allergies: true,
+        chronicConditions: true,
+        currentMedications: true,
+        updatedAt: true,
+      },
+    });
+
+    return record ?? {
+      allergies: [],
+      chronicConditions: [],
+      currentMedications: [],
+      updatedAt: null,
+    };
   }
 
   private async findAppointmentForDoctor(appointmentId: string, doctorUserId: string) {

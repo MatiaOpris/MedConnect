@@ -33,6 +33,7 @@ import { AppointmentCalendar } from './components/AppointmentCalendar';
 import { PaymentCardFields } from './components/PaymentCardFields';
 import { PaymentStatusBadge } from './components/PaymentStatusBadge';
 import { splitAppointments } from './patientAppointments';
+import { AppointmentStatusBadge, appointmentStatusMeta } from './components/AppointmentStatusBadge';
 import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock } from './appointmentVideo';
 
@@ -174,11 +175,11 @@ export function AppointmentsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-border gap-4">
+      <div className="flex border-b border-border gap-4 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab('upcoming')}
-          className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 ${
+          className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap flex items-center gap-2 ${
             activeTab === 'upcoming'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -194,7 +195,7 @@ export function AppointmentsPage() {
         <button
           type="button"
           onClick={() => setActiveTab('past')}
-          className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 ${
+          className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap flex items-center gap-2 ${
             activeTab === 'past'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -223,7 +224,7 @@ export function AppointmentsPage() {
 
       {/* Error state */}
       {isError && (
-        <Card className="border-red-200 bg-red-50/50 p-6 space-y-3">
+        <Card className="border-red-200 bg-red-50/50 dark:border-red-500/40 dark:bg-red-500/10 p-6 space-y-3">
           <ErrorMessage>Nu am putut prelua programările. Verificați conexiunea la rețea.</ErrorMessage>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             Reîncearcă
@@ -267,9 +268,7 @@ export function AppointmentsPage() {
         <div className="space-y-4" role="feed" aria-label="Lista programărilor">
           {currentList.map((app) => {
             const isOnline = app.type === 'ONLINE';
-            const isConfirmed = app.status === 'CONFIRMED';
             const isCancelled = app.status === 'CANCELLED';
-            const isPending = app.status === 'PENDING';
 
             return (
               <Card
@@ -306,8 +305,8 @@ export function AppointmentsPage() {
                         <span className="inline-flex items-center gap-1">
                           {isOnline ? (
                             <>
-                              <Video className="h-4 w-4 text-emerald-600" />
-                              <span className="text-emerald-700 font-medium">Videoconsultație Online</span>
+                              <Video className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                              <span className="text-emerald-700 dark:text-emerald-400 font-medium">Videoconsultație Online</span>
                             </>
                           ) : (
                             <>
@@ -322,28 +321,11 @@ export function AppointmentsPage() {
                     </div>
 
                     {/* Status Badge */}
-                    <div className="shrink-0 flex items-center sm:flex-col sm:items-end gap-2">
-                      {isConfirmed && (
-                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300">
-                          Confirmată
-                        </Badge>
-                      )}
-                      {isPending && (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300">
-                          În așteptare
-                        </Badge>
-                      )}
-                      {isCancelled && (
-                        <Badge variant="outline" className="bg-red-50 text-red-800 border-red-300">
-                          Anulată
-                        </Badge>
-                      )}
-                      {app.status === 'COMPLETED' && (
-                        <Badge className="bg-blue-100 text-blue-800 border-blue-300">
-                          Finalizată
-                        </Badge>
-                      )}
-                      {app.status === 'REJECTED' && <Badge variant="outline">Refuzată</Badge>}
+                    <div className="shrink-0 flex flex-row sm:flex-col items-start sm:items-end gap-1">
+                      <AppointmentStatusBadge status={app.status} />
+                      <span className="text-xs text-muted-foreground sm:text-right">
+                        {appointmentStatusMeta[app.status as keyof typeof appointmentStatusMeta]?.hint}
+                      </span>
                     </div>
                   </div>
 
@@ -368,19 +350,35 @@ export function AppointmentsPage() {
 
                   {/* Cancellation Reason if present */}
                   {isCancelled && app.cancellationReason && (
-                    <div className="text-xs text-red-600 bg-red-50/60 p-2.5 rounded border border-red-200">
+                    <div className="text-xs text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-500/10 p-2.5 rounded border border-red-200 dark:border-red-500/30">
                       <strong>Motiv anulare:</strong> {app.cancellationReason}
                     </div>
                   )}
 
                   {/* Consultation Notes if present */}
-                  {activeTab === 'past' && app.consultationNote?.recommendations && (
-                    <div className="text-sm bg-muted/40 p-3 rounded-lg border space-y-1">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs uppercase tracking-wider">
-                        <FileText className="h-3.5 w-3.5 text-primary" />
-                        Recomandări medicale:
-                      </div>
-                      <p className="text-foreground text-sm">{app.consultationNote.recommendations}</p>
+                  {activeTab === 'past' && app.consultationNote && (
+                    <div className="space-y-3">
+                      {app.consultationNote.diagnosis?.trim() && (
+                        <section aria-label="Diagnostic" className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+                          <h4 className="font-semibold">Diagnostic</h4>
+                          <p className="whitespace-pre-wrap break-words">{app.consultationNote.diagnosis}</p>
+                        </section>
+                      )}
+                      {app.consultationNote.recommendations?.trim() && (
+                        <section aria-label="Recomandări medicale" className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+                          <h4 className="flex items-center gap-1.5 font-semibold">
+                            <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            Recomandări medicale
+                          </h4>
+                          <p className="whitespace-pre-wrap break-words">{app.consultationNote.recommendations}</p>
+                        </section>
+                      )}
+                      {app.consultationNote.aiSummary?.trim() && (
+                        <section aria-label="Rezumat pe înțelesul tău (AI)" className="space-y-1 rounded-lg border bg-secondary p-3 text-sm text-secondary-foreground">
+                          <h4 className="font-semibold">Rezumat pe înțelesul tău (AI)</h4>
+                          <p className="whitespace-pre-wrap break-words">{app.consultationNote.aiSummary}</p>
+                        </section>
+                      )}
                     </div>
                   )}
 
@@ -405,7 +403,7 @@ export function AppointmentsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/10"
                           onClick={() => setAppointmentToCancel(app)}
                         >
                           <CalendarX className="h-3.5 w-3.5" />
@@ -431,8 +429,8 @@ export function AppointmentsPage() {
         >
           <Card className="w-full max-w-md shadow-xl border">
             <CardContent className="p-6 space-y-4">
-              <div className="flex items-center gap-3 text-red-600">
-                <div className="p-2 bg-red-100 rounded-full">
+              <div className="flex items-center gap-3 text-red-600 dark:text-red-400">
+                <div className="p-2 bg-red-100 dark:bg-red-500/20 rounded-full">
                   <AlertTriangle className="h-6 w-6" />
                 </div>
                 <h3 id="cancel-modal-title" className="text-lg font-bold text-foreground">

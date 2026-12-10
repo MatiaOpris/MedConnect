@@ -13,6 +13,9 @@ import { DoctorsController } from '../../modules/doctors/doctors.controller';
 import { DoctorsService } from '../../modules/doctors/doctors.service';
 import { WeeklyScheduleController } from '../../modules/doctors/weekly-schedule.controller';
 import { WeeklyScheduleService } from '../../modules/doctors/weekly-schedule.service';
+import { UsersController } from '../../modules/users/users.controller';
+import { UsersService } from '../../modules/users/users.service';
+import { MedicalRecordsService } from '../../modules/medical-records/medical-records.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { HttpExceptionFilter } from '../filters/http-exception.filter';
 
@@ -49,13 +52,20 @@ describe('Acces pe roluri (HTTP)', () => {
     replace: jest.fn().mockResolvedValue([]),
   };
 
+  const medicalRecordsService = {
+    getForViewer: jest.fn().mockResolvedValue({ patientId: 'user-1' }),
+    updateOwn: jest.fn().mockResolvedValue({ patientId: 'user-1' }),
+  };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      controllers: [AdminController, DoctorsController, WeeklyScheduleController],
+      controllers: [AdminController, DoctorsController, WeeklyScheduleController, UsersController],
       providers: [
         { provide: AdminService, useValue: adminService },
         { provide: DoctorsService, useValue: doctorsService },
         { provide: WeeklyScheduleService, useValue: weeklyScheduleService },
+        { provide: UsersService, useValue: {} },
+        { provide: MedicalRecordsService, useValue: medicalRecordsService },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -138,6 +148,53 @@ describe('Acces pe roluri (HTTP)', () => {
 
       expect(res.status).not.toBe(403);
       expect(res.status).not.toBe(401);
+    });
+  });
+
+  describe('dosar medical propriu', () => {
+    const validBody = { allergies: ['Polen'], chronicConditions: [], currentMedications: [] };
+    const routes: Array<['get' | 'put', string]> = [
+      ['get', '/api/users/medical-record'],
+      ['put', '/api/users/medical-record'],
+    ];
+
+    it.each(routes)('cererea fără sesiune primește 401 pe %s %s', async (method, url) => {
+      const res = await request(app.getHttpServer())[method](url).send(validBody);
+      expect(res.status).toBe(401);
+    });
+
+    it.each(routes)('medicul primește 403 pe %s %s', async (method, url) => {
+      const res = await request(app.getHttpServer())[method](url).set('x-test-role', UserRole.DOCTOR).send(validBody);
+      expect(res.status).toBe(403);
+    });
+
+    it.each(routes)('adminul primește 403 pe %s %s', async (method, url) => {
+      const res = await request(app.getHttpServer())[method](url).set('x-test-role', UserRole.ADMIN).send(validBody);
+      expect(res.status).toBe(403);
+    });
+
+    it('rolurile refuzate nu ajung la serviciu', () => {
+      expect(medicalRecordsService.getForViewer).not.toHaveBeenCalled();
+      expect(medicalRecordsService.updateOwn).not.toHaveBeenCalled();
+    });
+
+    it('pacientul primește 200 pe GET și PUT', async () => {
+      const get = await request(app.getHttpServer()).get('/api/users/medical-record').set('x-test-role', UserRole.PATIENT);
+      expect(get.status).toBe(200);
+      const put = await request(app.getHttpServer())
+        .put('/api/users/medical-record')
+        .set('x-test-role', UserRole.PATIENT)
+        .send(validBody);
+      expect(put.status).toBe(200);
+      expect(medicalRecordsService.updateOwn).toHaveBeenCalledWith('user-1', validBody);
+    });
+
+    it('PUT cu câmpuri necunoscute primește 400', async () => {
+      const res = await request(app.getHttpServer())
+        .put('/api/users/medical-record')
+        .set('x-test-role', UserRole.PATIENT)
+        .send({ ...validBody, extra: 1 });
+      expect(res.status).toBe(400);
     });
   });
 });

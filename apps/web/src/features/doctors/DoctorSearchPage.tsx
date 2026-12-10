@@ -1,19 +1,25 @@
 import { useState, useDeferredValue } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Search, MapPin, Stethoscope, RotateCcw, SearchX, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { DoctorCard } from './components/DoctorCard';
-import { searchDoctors, getSpecialties } from './doctorProfileApi';
+import type { DoctorSearchSort } from '@medconnect/shared';
+import { consultationLabels, searchDoctors, getSpecialties, type ConsultationTypeValue } from './doctorProfileApi';
 
 const POPULAR_CITIES = ['București', 'Cluj-Napoca', 'Iași', 'Timișoara'];
 
 export function DoctorSearchPage() {
+  const [searchParams] = useSearchParams();
   const [queryInput, setQueryInput] = useState('');
-  const [selectedSpecialty, setSelectedSpecialty] = useState('');
+  const [selectedSpecialty, setSelectedSpecialty] = useState(() => searchParams.get('specialtyId') ?? '');
   const [cityInput, setCityInput] = useState('');
+  const [consultationType, setConsultationType] = useState<ConsultationTypeValue | ''>('');
+  const [sort, setSort] = useState<DoctorSearchSort>('name_asc');
+  const [page, setPage] = useState(1);
 
   const deferredQuery = useDeferredValue(queryInput);
   const deferredCity = useDeferredValue(cityInput);
@@ -33,23 +39,30 @@ export function DoctorSearchPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['doctors-search', deferredQuery, selectedSpecialty, deferredCity],
+    queryKey: ['doctors-search', deferredQuery, selectedSpecialty, deferredCity, consultationType, sort, page],
     queryFn: () =>
       searchDoctors({
         query: deferredQuery || undefined,
         specialtyId: selectedSpecialty || undefined,
         city: deferredCity || undefined,
+        consultationType: consultationType || undefined,
+        sort,
+        page,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const doctors = searchResponse?.data ?? [];
   const totalCount = searchResponse?.meta?.total ?? doctors.length;
-  const hasActiveFilters = Boolean(queryInput || selectedSpecialty || cityInput);
+  const totalPages = searchResponse?.meta?.totalPages ?? 1;
+  const hasActiveFilters = Boolean(queryInput || selectedSpecialty || cityInput || consultationType);
 
   const handleResetFilters = () => {
     setQueryInput('');
     setSelectedSpecialty('');
     setCityInput('');
+    setConsultationType('');
+    setPage(1);
   };
 
   return (
@@ -67,7 +80,7 @@ export function DoctorSearchPage() {
       {/* Filter Controls Card */}
       <Card className="border shadow-sm">
         <CardContent className="p-4 sm:p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Search by doctor name */}
             <div>
               <label htmlFor="search-name" className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5">
@@ -77,7 +90,10 @@ export function DoctorSearchPage() {
                 id="search-name"
                 type="text"
                 value={queryInput}
-                onChange={(e) => setQueryInput(e.target.value)}
+                onChange={(e) => {
+                  setQueryInput(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="ex: Andrei Popescu sau CardioMed"
                 leftIcon={<Search className="h-4 w-4" />}
                 aria-label="Căutare după nume sau clinică"
@@ -93,8 +109,11 @@ export function DoctorSearchPage() {
                 <select
                   id="search-specialty"
                   value={selectedSpecialty}
-                  onChange={(e) => setSelectedSpecialty(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer"
+                  onChange={(e) => {
+                    setSelectedSpecialty(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full h-10 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer"
                   aria-label="Filtru după specialitate"
                 >
                   <option value="">Toate specialitățile</option>
@@ -105,7 +124,7 @@ export function DoctorSearchPage() {
                   ))}
                 </select>
                 {isSpecialtiesError && (
-                  <p className="text-xs text-amber-600 mt-1">Specialitățile nu au putut fi încărcate dinamic.</p>
+                  <p className="text-xs text-amber-600 dark:text-amber-300 mt-1">Specialitățile nu au putut fi încărcate dinamic.</p>
                 )}
               </div>
             </div>
@@ -119,11 +138,35 @@ export function DoctorSearchPage() {
                 id="search-city"
                 type="text"
                 value={cityInput}
-                onChange={(e) => setCityInput(e.target.value)}
+                onChange={(e) => {
+                  setCityInput(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="ex: București, Cluj-Napoca..."
                 leftIcon={<MapPin className="h-4 w-4" />}
                 aria-label="Filtru după oraș"
               />
+            </div>
+
+            {/* Consultation type filter */}
+            <div>
+              <label htmlFor="search-consultation-type" className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5">
+                Tip consultație
+              </label>
+              <select
+                id="search-consultation-type"
+                value={consultationType}
+                onChange={(e) => {
+                  setConsultationType(e.target.value as ConsultationTypeValue | '');
+                  setPage(1);
+                }}
+                className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer"
+                aria-label="Filtru după tip consultație"
+              >
+                <option value="">Toate tipurile</option>
+                <option value="ONLINE">{consultationLabels.ONLINE}</option>
+                <option value="IN_PERSON">{consultationLabels.IN_PERSON}</option>
+              </select>
             </div>
           </div>
 
@@ -135,7 +178,10 @@ export function DoctorSearchPage() {
                 <button
                   key={city}
                   type="button"
-                  onClick={() => setCityInput(cityInput.toLowerCase() === city.toLowerCase() ? '' : city)}
+                  onClick={() => {
+                    setCityInput(cityInput.toLowerCase() === city.toLowerCase() ? '' : city);
+                    setPage(1);
+                  }}
                   className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
                     cityInput.toLowerCase() === city.toLowerCase()
                       ? 'bg-primary text-primary-foreground border-primary font-medium'
@@ -179,12 +225,31 @@ export function DoctorSearchPage() {
           )}
         </div>
 
-        {isFetching && !isLoading && (
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Actualizare rezultate...
-          </span>
-        )}
+        <div className="flex items-center gap-4">
+          {isFetching && !isLoading && (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Actualizare rezultate...
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            <label htmlFor="search-sort" className="text-xs font-semibold text-foreground uppercase tracking-wider">
+              Sortare
+            </label>
+            <select
+              id="search-sort"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as DoctorSearchSort);
+                setPage(1);
+              }}
+              className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+            >
+              <option value="name_asc">Nume A–Z</option>
+              <option value="name_desc">Nume Z–A</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       {/* Loading State */}
@@ -210,9 +275,9 @@ export function DoctorSearchPage() {
 
       {/* Error State */}
       {isError && !isLoading && (
-        <Card className="border-red-200 bg-red-50/50">
+        <Card className="border-red-200 dark:border-red-500/40 bg-red-50/50 dark:bg-red-500/15">
           <CardContent className="p-6 space-y-3 text-center sm:text-left">
-            <h3 className="font-semibold text-red-800">Eroare la căutarea medicilor</h3>
+            <h3 className="font-semibold text-red-800 dark:text-red-300">Eroare la căutarea medicilor</h3>
             <ErrorMessage>
               Nu am putut prelua lista de medici. Verificați conexiunea la rețea și încercați din nou.
             </ErrorMessage>
@@ -253,6 +318,26 @@ export function DoctorSearchPage() {
             <DoctorCard key={doctor.id} doctor={doctor} />
           ))}
         </div>
+      )}
+
+      {/* Pagination */}
+      {!isError && totalPages > 1 && (
+        <nav aria-label="Paginare rezultate" className="flex items-center justify-center gap-4">
+          <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+            Anterior
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Pagina {page} din {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+          >
+            Următor
+          </Button>
+        </nav>
       )}
     </div>
   );

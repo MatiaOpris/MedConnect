@@ -10,18 +10,23 @@ import { Search, Calendar, Video, Sparkles } from 'lucide-react';
 import { AuthProvider } from './features/auth/context/AuthContext';
 import { LoginPage } from './features/auth/pages/LoginPage';
 import { RegisterPage } from './features/auth/pages/RegisterPage';
+import { RegisterDoctorPage } from './features/auth/pages/RegisterDoctorPage';
 import { PrivacyNoticePage } from './features/auth/pages/PrivacyNoticePage';
 import { ProfilePage } from './features/profile/ProfilePage';
+import { MedicalRecordPage } from './features/profile/MedicalRecordPage';
 import { AppointmentVideoPage } from './features/appointments/AppointmentVideoPage';
 import { DoctorSchedulePage } from './features/appointments/DoctorSchedulePage';
 import { DoctorProfilePage } from './features/doctors/DoctorProfilePage';
 import { DoctorSearchPage } from './features/doctors/DoctorSearchPage';
+import { AiTriagePage } from './features/ai/AiTriagePage';
 import { AppointmentsPage } from './features/appointments/AppointmentsPage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoleViewPage } from './features/dashboard/RoleViewPage';
 import { WeeklySchedulePage } from './features/schedule/WeeklySchedulePage';
+import { RequireAdmin } from './features/admin/RequireAdmin';
+import { AdminDoctorsPage } from './features/admin/AdminDoctorsPage';
 
 function HomePage() {
   return (
@@ -98,18 +103,6 @@ function HomePage() {
   );
 }
 
-function PlaceholderPage({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
-      <h2 className="text-3xl font-bold text-foreground">{title}</h2>
-      <p className="text-muted-foreground">{description}</p>
-      <Link to="/">
-        <Button variant="outline">Înapoi la pagina principală</Button>
-      </Link>
-    </div>
-  );
-}
-
 export function App() {
   return (
     <AuthProvider>
@@ -127,6 +120,7 @@ export function App() {
             {/* Authentication Routes (Sprint 1 - Issue #4) */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/register/doctor" element={<RegisterDoctorPage />} />
             <Route path="/privacy" element={<PrivacyNoticePage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -137,16 +131,7 @@ export function App() {
 
             {/* Patient routes */}
             <Route path="/appointments" element={<AppointmentsPage />} />
-            <Route
-              path="/records"
-              element={
-                <RoleViewPage
-                  title="Medical Records"
-                  subtitle="Lab results, medical certificates, and diagnostic history"
-                  role="patient"
-                />
-              }
-            />
+            <Route path="/records" element={<MedicalRecordPage />} />
             <Route
               path="/prescriptions"
               element={
@@ -184,59 +169,46 @@ export function App() {
             />
 
             {/* Admin routes */}
-            <Route
-              path="/admin/users"
-              element={
-                <RoleViewPage
-                  title="User Management"
-                  subtitle="Manage accounts and permissions for doctors, staff, and patients"
-                  role="admin"
-                  actionLabel="Add New User"
-                />
-              }
-            />
-            <Route
-              path="/admin/departments"
-              element={
-                <RoleViewPage
-                  title="Clinics & Departments"
-                  subtitle="Manage hospital wards, clinic branches, and medical facilities"
-                  role="admin"
-                />
-              }
-            />
-            <Route
-              path="/admin/analytics"
-              element={
-                <RoleViewPage
-                  title="System Analytics"
-                  subtitle="Platform telemetry, patient throughput, and system health"
-                  role="admin"
-                />
-              }
-            />
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<AdminDoctorsPage />} />
+              <Route
+                path="/admin/users"
+                element={
+                  <RoleViewPage
+                    title="User Management"
+                    subtitle="Manage accounts and permissions for doctors, staff, and patients"
+                    role="admin"
+                    actionLabel="Add New User"
+                  />
+                }
+              />
+              <Route
+                path="/admin/departments"
+                element={
+                  <RoleViewPage
+                    title="Clinics & Departments"
+                    subtitle="Manage hospital wards, clinic branches, and medical facilities"
+                    role="admin"
+                  />
+                }
+              />
+              <Route
+                path="/admin/analytics"
+                element={
+                  <RoleViewPage
+                    title="System Analytics"
+                    subtitle="Platform telemetry, patient throughput, and system health"
+                    role="admin"
+                  />
+                }
+              />
 
+              <Route path="/admin/*" element={<AdminDoctorsPage />} />
+            </Route>
             {/* Other modules */}
             <Route path="/doctors/:id" element={<DoctorProfilePage />} />
             <Route path="/search" element={<DoctorSearchPage />} />
-            <Route
-              path="/ai-triage"
-              element={
-                <PlaceholderPage
-                  title="Triaj Asistat de AI"
-                  description="Endpoint & UI de triaj inteligent conform Issue #27 (disclaimer orientativ, fără date medicale PII)."
-                />
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <PlaceholderPage
-                  title="Panou Administrator"
-                  description="Aprobare/suspendare medici și gestionare specialități conform Issue #10 & #15."
-                />
-              }
-            />
+            <Route path="/ai-triage" element={<AiTriagePage />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AppointmentStatus, ConsultationType, PaymentStatus } from '@medconnect/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileHeart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,9 +12,11 @@ import { ApiError } from '@/services/api';
 import { useAuth } from '../auth/context/AuthContext';
 import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock, type AppointmentVideoDetails } from './appointmentVideo';
+import { PatientRecordModal } from './components/PatientRecordModal';
 import { getDoctorAppointments, markClinicAppointmentPaid, updateDoctorAppointment, type DoctorAppointment } from './doctorAppointmentApi';
 import { cancelDoctorAppointment } from './appointmentApi';
 import { PaymentStatusBadge } from './components/PaymentStatusBadge';
+import { ConsultationNotes } from './ConsultationNotes';
 
 const statusLabels: Record<AppointmentVideoDetails['status'], string> = {
   PENDING: 'În așteptare',
@@ -40,11 +43,15 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
   const [status, setStatus] = useState('');
   const [date, setDate] = useState('');
   const [rejectId, setRejectId] = useState<string | null>(null);
+  const [rescheduleId, setRescheduleId] = useState<string | null>(null);
+  const [newStart, setNewStart] = useState('');
   const [reason, setReason] = useState('');
+  const [recordTarget, setRecordTarget] = useState<{ appointmentId: string; patientName: string } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const change = useMutation({
-    mutationFn: ({ id, action, reason }: { id: string; action: 'confirm' | 'reject'; reason: string; patientName: string }) =>
-      updateDoctorAppointment(id, action, reason, token),
+    mutationFn: ({ id, action, reason, startTime }: {
+      id: string; action: 'confirm' | 'reject' | 'doctor-cancel' | 'doctor-reschedule'; reason: string; patientName: string; startTime?: string;
+    }) => updateDoctorAppointment(id, action, reason, token, startTime),
     retry: false,
     onMutate: async () => {
       setFeedback(null);
@@ -57,7 +64,14 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
         setRejectId(null);
         setReason('');
       }
-      setFeedback({ type: 'success', message: `Programarea pentru ${variables.patientName} a fost ${variables.action === 'confirm' ? 'confirmată' : 'refuzată'}.` });
+      if (variables.id === rescheduleId) {
+        setRescheduleId(null);
+        setNewStart('');
+      }
+      const actionLabel = {
+        confirm: 'confirmată', reject: 'refuzată', 'doctor-cancel': 'anulată', 'doctor-reschedule': 'reprogramată',
+      }[variables.action];
+      setFeedback({ type: 'success', message: `Programarea pentru ${variables.patientName} a fost ${actionLabel}.` });
       void queryClient.invalidateQueries({ queryKey });
     },
     onError: (error, variables) => {
@@ -129,6 +143,7 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
             {appointments.map((appointment) => {
               const patientName = `${appointment.patient.firstName} ${appointment.patient.lastName}`;
               const rejecting = rejectId === appointment.id;
+              const rescheduling = rescheduleId === appointment.id;
               const busy = change.isPending && change.variables?.id === appointment.id;
               return (
                 <li key={appointment.id}>
@@ -175,7 +190,52 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
                           )}
                         </div>
                       )}
-                      <AppointmentVideoJoin appointment={appointment} token={token} now={now} />
+                      {appointment.status === AppointmentStatus.CONFIRMED && (
+                        <div className="space-y-3 border-t border-border pt-3">
+                          {rescheduling ? (
+                            <form className="space-y-3" onSubmit={(event) => {
+                              event.preventDefault();
+                              if (!change.isPending && newStart) {
+                                change.mutate({ id: appointment.id, action: 'doctor-reschedule', reason: '', patientName, startTime: new Date(newStart).toISOString() });
+                              }
+                            }}>
+                              <label htmlFor={`reschedule-${appointment.id}`} className="block text-sm font-medium">Noua dată și oră</label>
+                              <Input id={`reschedule-${appointment.id}`} type="datetime-local" value={newStart}
+                                onChange={(event) => setNewStart(event.target.value)} disabled={change.isPending} required />
+                              <div className="flex flex-wrap gap-2">
+                                <Button type="submit" disabled={change.isPending || !newStart} isLoading={busy}>Salvează modificarea</Button>
+                                <Button type="button" variant="outline" disabled={change.isPending} onClick={() => { setRescheduleId(null); setNewStart(''); }}>Renunță</Button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              <Button variant="outline" disabled={change.isPending} onClick={() => { setRescheduleId(appointment.id); setNewStart(''); setFeedback(null); }}>Modifică data</Button>
+                              <Button variant="destructive" disabled={change.isPending} isLoading={busy}
+                                onClick={() => change.mutate({ id: appointment.id, action: 'doctor-cancel', reason: '', patientName })}>
+                                Anulează programarea
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <AppointmentVideoJoin appointment={appointment} token={token} now={now} />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRecordTarget({ appointmentId: appointment.id, patientName })}
+                        >
+                          <FileHeart className="h-4 w-4" />
+                          Dosar medical
+                        </Button>
+                      </div>
+                      <ConsultationNotes appointment={appointment} token={token} userId={userId} now={now} onEdit={() => setFeedback(null)} onSaved={(note) => {
+                        queryClient.setQueryData<DoctorAppointment[]>(queryKey, (items) => items?.map((item) =>
+                          item.id === appointment.id ? { ...item, consultationNote: note, status: 'COMPLETED' } : item));
+                        setFeedback({ type: 'success', message: `Notițele consultației pentru ${patientName} au fost salvate.` });
+                        void queryClient.invalidateQueries({ queryKey });
+                        void queryClient.invalidateQueries({ queryKey: ['patient-appointments'] });
+                      }} />
                     </CardContent>
                   </Card>
                 </li>
@@ -183,6 +243,14 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
             })}
           </ul>
         )}
+      {recordTarget && (
+        <PatientRecordModal
+          appointmentId={recordTarget.appointmentId}
+          patientName={recordTarget.patientName}
+          token={token}
+          onClose={() => setRecordTarget(null)}
+        />
+      )}
     </>
   );
 }
@@ -192,7 +260,7 @@ export function DoctorSchedulePage() {
     <div className="space-y-5 pb-24 pt-8 sm:pt-10">
       <header className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Agenda programărilor</h1>
-        <p className="text-muted-foreground">Filtrează programările, confirmă sau refuză cererile și intră în consultațiile online confirmate.</p>
+        <p className="text-muted-foreground">Filtrează programările, confirmă sau refuză cererile, modifică programările confirmate și intră în consultațiile online.</p>
       </header>
       {!user ? <Button asChild><Link to="/login">Autentificare</Link></Button>
         : user.role !== 'doctor' ? <p>Această pagină este disponibilă pentru conturile de medic.</p>

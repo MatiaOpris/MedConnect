@@ -26,16 +26,16 @@ export const AuthCard: React.FC<AuthCardProps> = ({
       </div>
 
       {/* Card Content */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-8">
+      <div className="bg-card rounded-2xl border border-border shadow-sm p-6 sm:p-8">
         <div className="mb-6">
-          <h2 className="text-xl font-semibold text-slate-900">{title}</h2>
-          {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
+          <h2 className="text-xl font-semibold text-foreground">{title}</h2>
+          {subtitle && <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>}
         </div>
 
         {children}
 
         {footer && (
-          <div className="mt-6 pt-5 border-t border-slate-100 text-center text-sm text-slate-600">
+          <div className="mt-6 pt-5 border-t border-border text-center text-sm text-muted-foreground">
             {footer}
           </div>
         )}

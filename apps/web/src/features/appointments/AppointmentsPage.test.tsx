@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -165,6 +165,50 @@ describe('AppointmentsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Actualizează cardul' }));
     await user.click(await screen.findByRole('button', { name: 'Salvează cardul' }));
     await waitFor(() => { expect(replacedMethod).toBe(true); expect(retried).toBe(true); });
+  });
+
+  it('shows diagnosis, recommendations and the saved AI summary only in past appointment cards', async () => {
+    const note = {
+      diagnosis: 'Dermatită',
+      recommendations: 'Aplică tratamentul recomandat.',
+      aiSummary: 'Ai o iritație a pielii.\nUrmează tratamentul recomandat.',
+    };
+    server.use(http.get('/api/appointments/my-patient', () => HttpResponse.json([
+      {
+        id: 'completed', status: 'COMPLETED', type: 'IN_PERSON',
+        startTime: '2020-01-01T10:00:00Z', endTime: '2020-01-01T10:30:00Z',
+        doctor: { user: { firstName: 'Mara', lastName: 'Ionescu' } },
+        specialty: { name: 'Dermatologie' }, price: 200, consultationNote: note,
+      },
+    ])));
+    renderPage();
+    await screen.findByText(/nu ai nicio programare viitoare/i);
+    expect(screen.queryByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    expect(within(screen.getByRole('region', { name: 'Diagnostic' })).getByText(note.diagnosis)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Recomandări medicale' })).getByText(note.recommendations)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).toHaveTextContent(
+      'Ai o iritație a pielii. Urmează tratamentul recomandat.',
+    );
+  });
+
+  it.each([undefined, null, '', '   '])('keeps recommendations visible when the AI summary is %j', async (aiSummary) => {
+    server.use(http.get('/api/appointments/my-patient', () => HttpResponse.json([
+      {
+        id: 'completed', status: 'COMPLETED', type: 'IN_PERSON',
+        startTime: '2020-01-01T10:00:00Z', endTime: '2020-01-01T10:30:00Z',
+        doctor: { user: { firstName: 'Mara', lastName: 'Ionescu' } },
+        specialty: { name: 'Dermatologie' }, price: 200,
+        consultationNote: { recommendations: 'Revino la control.', aiSummary },
+      },
+    ])));
+    renderPage();
+    await screen.findByText(/nu ai nicio programare viitoare/i);
+    await userEvent.setup().click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    expect(screen.getByText('Revino la control.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Diagnostic' })).not.toBeInTheDocument();
   });
 
   it('does not request patient records for a doctor account', async () => {

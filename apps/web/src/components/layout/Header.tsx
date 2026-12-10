@@ -25,13 +25,13 @@ export const Header: React.FC = () => {
   }
 
   const roleBadgeStyles: Record<UserRole, string> = {
-    patient: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    doctor: 'bg-blue-50 text-blue-700 border-blue-200',
+    patient: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/40',
+    doctor: 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/40',
     admin: 'bg-purple-50 text-purple-700 border-purple-200',
   }
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur border-b border-slate-200">
+    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur border-b border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Left Brand */}
@@ -41,10 +41,10 @@ export const Header: React.FC = () => {
                 <Activity className="h-5 w-5" />
               </div>
               <div>
-                <span className="text-lg font-bold tracking-tight text-slate-900 block leading-tight">
+                <span className="text-lg font-bold tracking-tight text-foreground block leading-tight">
                   MedConnect
                 </span>
-                <span className="text-[10px] text-slate-400 font-medium tracking-wide uppercase block -mt-0.5">
+                <span className="text-[10px] text-muted-foreground font-medium tracking-wide uppercase block -mt-0.5">
                   Healthcare Portal
                 </span>
               </div>
@@ -61,8 +61,8 @@ export const Header: React.FC = () => {
                     className={({ isActive }) =>
                       `flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                         isActive
-                          ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                       }`
                     }
                   >
@@ -85,7 +85,7 @@ export const Header: React.FC = () => {
             </span>
 
             {/* User Email */}
-            <span className="text-xs font-medium text-slate-600 max-w-[180px] truncate" title={user?.email}>
+            <span className="text-xs font-medium text-muted-foreground max-w-[180px] truncate" title={user?.email}>
               {user?.email || 'patient@medconnect.org'}
             </span>
 
@@ -93,7 +93,7 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 transition-colors border border-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-foreground hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/20 transition-colors border border-border cursor-pointer"
               aria-label="Sign out"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -109,7 +109,7 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
               aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             >
               {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
@@ -120,9 +120,9 @@ export const Header: React.FC = () => {
 
       {/* Mobile Drawer Navigation */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-5 space-y-4" data-testid="mobile-nav">
+        <div className="md:hidden border-t border-border bg-card px-4 pt-3 pb-5 space-y-4" data-testid="mobile-nav">
           <div className="space-y-1">
-            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-3 mb-1">
+            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-1">
               Navigation ({currentRole})
             </div>
             {navItems.map((item) => {
@@ -135,8 +135,8 @@ export const Header: React.FC = () => {
                   className={({ isActive }) =>
                     `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                       isActive
-                        ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                        : 'text-foreground hover:bg-muted'
                     }`
                   }
                 >
@@ -147,12 +147,12 @@ export const Header: React.FC = () => {
             })}
           </div>
 
-          <div className="border-t border-slate-100 pt-3 flex items-center justify-between">
-            <span className="text-xs text-slate-500 truncate">{user?.email}</span>
+          <div className="border-t border-border pt-3 flex items-center justify-between">
+            <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/20"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Sign out</span>
