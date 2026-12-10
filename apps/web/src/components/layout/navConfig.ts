@@ -35,6 +35,7 @@ export const navigationByRole: Record<UserRole, NavItem[]> = {
   ],
   admin: [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    { label: 'Panou Admin', href: '/admin', icon: Users },
     { label: 'User Management', href: '/admin/users', icon: Users },
     { label: 'Clinics & Departments', href: '/admin/departments', icon: Building2 },
     { label: 'System Analytics', href: '/admin/analytics', icon: BarChart3 },

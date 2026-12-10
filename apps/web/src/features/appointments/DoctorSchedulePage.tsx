@@ -14,6 +14,7 @@ import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock, type AppointmentVideoDetails } from './appointmentVideo';
 import { PatientRecordModal } from './components/PatientRecordModal';
 import { getDoctorAppointments, updateDoctorAppointment, type DoctorAppointment } from './doctorAppointmentApi';
+import { ConsultationNotes } from './ConsultationNotes';
 
 const statusLabels: Record<AppointmentVideoDetails['status'], string> = {
   PENDING: 'În așteptare',
@@ -206,6 +207,13 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
                           Dosar medical
                         </Button>
                       </div>
+                      <ConsultationNotes appointment={appointment} token={token} userId={userId} now={now} onEdit={() => setFeedback(null)} onSaved={(note) => {
+                        queryClient.setQueryData<DoctorAppointment[]>(queryKey, (items) => items?.map((item) =>
+                          item.id === appointment.id ? { ...item, consultationNote: note, status: 'COMPLETED' } : item));
+                        setFeedback({ type: 'success', message: `Notițele consultației pentru ${patientName} au fost salvate.` });
+                        void queryClient.invalidateQueries({ queryKey });
+                        void queryClient.invalidateQueries({ queryKey: ['patient-appointments'] });
+                      }} />
                     </CardContent>
                   </Card>
                 </li>
