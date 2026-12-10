@@ -1,7 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { AI_DISCLAIMER } from '@medconnect/shared';
 import { AiService } from './ai.service';
+import { LlmClient } from './llm.client';
 import { PrismaService } from '../../database/prisma.service';
 
 describe('AiService', () => {
@@ -20,16 +22,34 @@ describe('AiService', () => {
     consultationNote: { findUnique: jest.fn(), update: jest.fn() },
   };
 
+  const mockLlmClient = {
+    isConfigured: jest.fn().mockReturnValue(false),
+    complete: jest.fn(),
+  };
+
   beforeEach(async () => {
+    mockPrismaService.specialty.findMany.mockResolvedValue([
+      { id: '1', name: 'Cardiologie' },
+      { id: '2', name: 'Dermatologie' },
+      { id: '3', name: 'Neurologie' },
+      { id: '4', name: 'Medicină Generală' },
+    ]);
     mockPrismaService.appointment.findUnique.mockReset();
     mockPrismaService.consultationNote.findUnique.mockReset();
     mockPrismaService.consultationNote.update.mockReset();
+    mockLlmClient.isConfigured.mockReset().mockReturnValue(false);
+    mockLlmClient.complete.mockReset();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AiService,
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        {
+          provide: LlmClient,
+          useValue: mockLlmClient,
         },
       ],
     }).compile();
@@ -41,23 +61,161 @@ describe('AiService', () => {
     expect(service).toBeDefined();
   });
 
-  it('should recommend Cardiologie for heart symptoms', async () => {
+  it('should recommend Cardiologie for heart symptoms (heuristic fallback)', async () => {
     const result = await service.triageSymptoms({
       symptomsDescription: 'Simt dureri în piept și palpitații puternice de două zile.',
     });
 
-    expect(result.suggestedSpecialty.name).toBe('Cardiologie');
+    expect(result.suggestedSpecialty).toEqual({ id: '1', name: 'Cardiologie' });
+    expect(result.disclaimer).toBe(AI_DISCLAIMER);
     expect(result.disclaimer).toContain('orientativă');
+    expect(mockLlmClient.complete).not.toHaveBeenCalled();
   });
 
-  it('should summarize consultation in patient-friendly terms', async () => {
-    const result = await service.summarizeConsultation(
-      'Hipertensiune arterială stadiul 1',
-      'Reduceți sarea din dietă și faceți mișcare 30 de minute pe zi.',
-    );
+  describe('triageSymptoms cu LLM real (#177)', () => {
+    beforeEach(() => {
+      mockLlmClient.isConfigured.mockReturnValue(true);
+    });
 
-    expect(result.summary).toContain('Hipertensiune arterială');
-    expect(result.summary).toContain('Reduceți sarea');
+    it('apelează LLM cu prompt anonimizat (fără PII) și mapează strict specialitatea din DB', async () => {
+      mockLlmClient.complete.mockResolvedValue({
+        text: '{"specialty": "Neurologie", "reasoning": "Migrenele persistente și amețelile justifică o evaluare neurologică. Un medic neurolog va stabili investigațiile necesare."}',
+        provider: 'anthropic',
+        model: 'claude-3-5-haiku-latest',
+        latencyMs: 320,
+      });
+
+      const result = await service.triageSymptoms({
+        symptomsDescription:
+          'Mă numesc Ion Popescu, CNP 1950512401234, email ion@test.ro, tel 0722123456. Am migrene și amețeli severe.',
+        patientAge: 38,
+        durationDays: 4,
+      });
+
+      expect(mockLlmClient.complete).toHaveBeenCalledTimes(1);
+      const sentRequest = mockLlmClient.complete.mock.calls[0][0];
+      expect(sentRequest.userPrompt).not.toContain('Ion Popescu');
+      expect(sentRequest.userPrompt).not.toContain('1950512401234');
+      expect(sentRequest.userPrompt).not.toContain('ion@test.ro');
+      expect(sentRequest.userPrompt).not.toContain('0722123456');
+      expect(sentRequest.userPrompt).toContain('migrene și amețeli severe');
+      expect(sentRequest.systemPrompt).toContain('Cardiologie');
+      expect(sentRequest.systemPrompt).toContain('Neurologie');
+
+      expect(result).toEqual({
+        suggestedSpecialty: { id: '3', name: 'Neurologie' },
+        reasoning:
+          'Migrenele persistente și amețelile justifică o evaluare neurologică. Un medic neurolog va stabili investigațiile necesare.',
+        disclaimer: AI_DISCLAIMER,
+      });
+    });
+
+    it('acceptă JSON înfășurat în bloc markdown și potrivire fără diacritice/majuscule pentru specialitate din DB', async () => {
+      mockLlmClient.complete.mockResolvedValue({
+        text: '```json\n{"specialty": "medicina generala", "reasoning": "Pentru evaluarea inițială a simptomelor ușoare se recomandă medicina generală."}\n```',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        latencyMs: 280,
+      });
+
+      const result = await service.triageSymptoms({
+        symptomsDescription: 'Am oboseală ușoară și febră mică de două zile.',
+      });
+
+      expect(result.suggestedSpecialty).toEqual({ id: '4', name: 'Medicină Generală' });
+      expect(result.reasoning).toContain('medicina generală');
+    });
+
+    it('respinge specialitățile halucinate care nu există în DB și revine la fallback-ul validat pe DB', async () => {
+      mockLlmClient.complete.mockResolvedValue({
+        text: '{"specialty": "Oncologie Experimentală", "reasoning": "Specialitate inventată."}',
+        provider: 'anthropic',
+        model: 'claude-3-5-haiku-latest',
+        latencyMs: 210,
+      });
+
+      const result = await service.triageSymptoms({
+        symptomsDescription: 'Am o erupție pe piele și mâncărimi persistente.',
+      });
+
+      expect(result.suggestedSpecialty).toEqual({ id: '2', name: 'Dermatologie' });
+      expect(result.disclaimer).toBe(AI_DISCLAIMER);
+    });
+
+    it('revine la fallback-ul heuristic când apelul LLM eșuează (eroare rețea / timeout)', async () => {
+      mockLlmClient.complete.mockRejectedValue(new Error('timeout 12000ms'));
+
+      const result = await service.triageSymptoms({
+        symptomsDescription: 'Dureri în piept și palpitații după efort fizic.',
+      });
+
+      expect(result.suggestedSpecialty).toEqual({ id: '1', name: 'Cardiologie' });
+      expect(result.disclaimer).toBe(AI_DISCLAIMER);
+    });
+
+    it('mapează strict la o specialitate existentă în DB chiar și în fallback când specialitatea heuristică lipsește din DB', async () => {
+      mockLlmClient.isConfigured.mockReturnValue(false);
+      // Oftalmologie nu există în lista de specialități din mockPrismaService -> trebuie să mapeze la Medicină Generală (id: '4')
+      const result = await service.triageSymptoms({
+        symptomsDescription: 'Am vedere încețoșată și lăcrimare continuă la ambii ochi.',
+      });
+
+      expect(result.suggestedSpecialty).toEqual({ id: '4', name: 'Medicină Generală' });
+    });
+  });
+
+  describe('summarizeConsultation (#179)', () => {
+    it('should summarize consultation in patient-friendly terms (fallback when unconfigured)', async () => {
+      const result = await service.summarizeConsultation(
+        'Hipertensiune arterială stadiul 1',
+        'Reduceți sarea din dietă și faceți mișcare 30 de minute pe zi.',
+      );
+
+      expect(result.summary).toContain('Hipertensiune arterială');
+      expect(result.summary).toContain('Reduceți sarea');
+      expect(result.disclaimer).toBe(AI_DISCLAIMER);
+    });
+
+    it('generează rezumat prin LLM fără PII când AI_API_KEY este configurat', async () => {
+      mockLlmClient.isConfigured.mockReturnValue(true);
+      mockLlmClient.complete.mockResolvedValue({
+        text: 'Medicul a observat o creștere ușoară a tensiunii arteriale. Pentru a o menține sub control, vă recomandă reducerea consumului de sare și 30 de minute de mișcare zilnic.',
+        provider: 'anthropic',
+        model: 'claude-3-5-haiku-latest',
+        latencyMs: 410,
+      });
+
+      const result = await service.summarizeConsultation(
+        'Pacientul Ion Popescu (CNP 1950512401234): Hipertensiune arterială stadiul 1',
+        'Reduceți sarea; contact ion@test.ro.',
+      );
+
+      const sentRequest = mockLlmClient.complete.mock.calls[0][0];
+      expect(sentRequest.userPrompt).not.toContain('Ion Popescu');
+      expect(sentRequest.userPrompt).not.toContain('1950512401234');
+      expect(sentRequest.userPrompt).not.toContain('ion@test.ro');
+      expect(result.summary).toContain('tensiunii arteriale');
+      expect(result.disclaimer).toBe(AI_DISCLAIMER);
+    });
+
+    it('limitează rezumatul LLM la maximum 2000 de caractere și revine la fallback la eroare', async () => {
+      mockLlmClient.isConfigured.mockReturnValue(true);
+      mockLlmClient.complete.mockResolvedValueOnce({
+        text: 'A'.repeat(2500),
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        latencyMs: 300,
+      });
+
+      const longResult = await service.summarizeConsultation('Gripă', 'Odihnă și hidratare.');
+      expect(longResult.summary.length).toBeLessThanOrEqual(2000);
+
+      mockLlmClient.complete.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+      const fallbackResult = await service.summarizeConsultation('Gripă', 'Odihnă și hidratare.');
+      expect(fallbackResult.summary).toContain('Gripă');
+      expect(fallbackResult.summary).toContain('Odihnă și hidratare.');
+      expect(fallbackResult.disclaimer).toBe(AI_DISCLAIMER);
+    });
   });
 
   describe('summarizeForAppointment', () => {

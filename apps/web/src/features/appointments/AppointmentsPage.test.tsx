@@ -147,6 +147,9 @@ describe('AppointmentsPage', () => {
     expect(screen.getByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).toHaveTextContent(
       'Ai o iritație a pielii. Urmează tratamentul recomandat.',
     );
+    expect(screen.getByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).toHaveTextContent(
+      /Sugestie orientativă, nu diagnostic/i,
+    );
   });
 
   it.each([undefined, null, '', '   '])('keeps recommendations visible when the AI summary is %j', async (aiSummary) => {

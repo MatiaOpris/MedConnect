@@ -1,6 +1,9 @@
 import { http, HttpResponse, delay } from 'msw'
 import { sortDoctorsByName } from '../features/doctors/doctorProfileApi'
 import {
+  AI_DISCLAIMER,
+  aiSummarizeSchema,
+  aiTriageSchema,
   AppointmentStatus,
   ConsultationType,
   DayOfWeek,
@@ -85,6 +88,25 @@ function getSignedInMockUser(request: Request) {
     const prefix = `Bearer mock-jwt-token-${id}-`
     return token?.startsWith(prefix) && /^\d+$/.test(token.slice(prefix.length))
   })
+}
+
+function getMockCookieSessionUser(request: Request) {
+  const fromHeader = getSignedInMockUser(request)
+  if (fromHeader) return fromHeader
+  try {
+    if (typeof window === 'undefined') return undefined
+    const raw = localStorage.getItem('medconnect_auth')
+    if (!raw) return undefined
+    const parsed = JSON.parse(raw) as { user?: { id?: string }; token?: string }
+    const userId = parsed.user?.id
+    const token = parsed.token
+    if (!userId || !token) return undefined
+    const prefix = `mock-jwt-token-${userId}-`
+    if (!token.startsWith(prefix) || !/^\d+$/.test(token.slice(prefix.length))) return undefined
+    return getMockUsers().find(({ id }) => id === userId)
+  } catch {
+    return undefined
+  }
 }
 
 function contactProfile(user: MockUserRecord) {
@@ -729,5 +751,89 @@ export const handlers = [
       mockPendingDoctors.splice(doctorIndex, 1)
     }
     return HttpResponse.json({ success: true, doctorId: id, status: body.status })
+  }),
+
+  // AI Triage (Issue #27, #118, #119, #177)
+  http.post('/api/ai/triage', async ({ request }) => {
+    await delay(150)
+    const user = getMockCookieSessionUser(request)
+    if (!user) {
+      return HttpResponse.json({ message: 'Autentificarea este necesară.' }, { status: 401 })
+    }
+    if (user.role !== 'patient') {
+      return HttpResponse.json({ message: 'Doar pacienții pot accesa triajul AI.' }, { status: 403 })
+    }
+
+    const parsed = aiTriageSchema.safeParse(await request.json())
+    if (!parsed.success) {
+      return HttpResponse.json(
+        { message: parsed.error.issues.map((issue) => issue.message) },
+        { status: 400 },
+      )
+    }
+
+    const normalized = parsed.data.symptomsDescription
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+
+    let suggestedSpecialty = { id: 'spec-1', name: 'Cardiologie' }
+    if (/(piele|erupt|alunit|mancarim|acnee|eczem)/.test(normalized)) {
+      suggestedSpecialty = { id: 'spec-2', name: 'Dermatologie' }
+    } else if (/(cap|ametel|migren|amort|vertij)/.test(normalized)) {
+      suggestedSpecialty = { id: 'spec-3', name: 'Neurologie' }
+    } else if (/(copil|bebelus|pediatr)/.test(normalized) || (parsed.data.patientAge ?? 99) < 18) {
+      suggestedSpecialty = { id: 'spec-4', name: 'Pediatrie' }
+    } else if (/(inim|palpit|tensiun|piept|cardiac)/.test(normalized)) {
+      suggestedSpecialty = { id: 'spec-1', name: 'Cardiologie' }
+    }
+
+    return HttpResponse.json(
+      {
+        suggestedSpecialty,
+        reasoning: `Pe baza simptomelor descrise, vă recomandăm o primă evaluare la specialitatea ${suggestedSpecialty.name}. Un medic specialist vă poate oferi o consultație completă și recomandări personalizate.`,
+        disclaimer: AI_DISCLAIMER,
+      },
+      { status: 201 },
+    )
+  }),
+
+  // AI Consultation Summary (Issue #51, #179, #180)
+  http.post('/api/ai/summarize', async ({ request }) => {
+    await delay(150)
+    const user = getMockCookieSessionUser(request)
+    if (!user) {
+      return HttpResponse.json({ message: 'Autentificarea este necesară.' }, { status: 401 })
+    }
+    if (user.role !== 'doctor' && user.role !== 'patient') {
+      return HttpResponse.json({ message: 'Acces interzis.' }, { status: 403 })
+    }
+
+    const parsed = aiSummarizeSchema.safeParse(await request.json())
+    if (!parsed.success) {
+      return HttpResponse.json(
+        { message: parsed.error.issues.map((issue) => issue.message) },
+        { status: 400 },
+      )
+    }
+
+    const { appointmentId, diagnosis, recommendations } = parsed.data
+    const isDraft = diagnosis !== undefined && recommendations !== undefined
+    if (isDraft && user.role !== 'doctor') {
+      return HttpResponse.json(
+        { message: 'Doar medicul programării poate previzualiza un rezumat dintr-un draft.' },
+        { status: 403 },
+      )
+    }
+
+    const resolvedDiagnosis = diagnosis ?? 'control de rutină'
+    const resolvedRecommendations = recommendations ?? 'urmați indicațiile medicului și reveniți la control'
+
+    return HttpResponse.json({
+      appointmentId,
+      summary: `Pe scurt: Medicul a identificat ${resolvedDiagnosis}. Recomandările principale sunt: ${resolvedRecommendations}.`,
+      disclaimer: AI_DISCLAIMER,
+      persisted: !isDraft,
+    })
   }),
 ]
