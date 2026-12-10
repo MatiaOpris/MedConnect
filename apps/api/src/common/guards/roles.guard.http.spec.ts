@@ -36,6 +36,7 @@ describe('Acces pe roluri (HTTP)', () => {
   let app: INestApplication;
 
   const adminService = {
+    getDoctors: jest.fn().mockResolvedValue([]),
     getPendingDoctors: jest.fn().mockResolvedValue([]),
     updateDoctorStatus: jest.fn().mockResolvedValue({ ok: true }),
     getDashboardStats: jest.fn().mockResolvedValue({ users: 0 }),
@@ -77,7 +78,20 @@ describe('Acces pe roluri (HTTP)', () => {
   });
 
   describe('endpointuri de admin', () => {
+    it('allows admins to list doctors', async () => {
+      await request(app.getHttpServer()).get('/api/admin/doctors').set('x-test-role', UserRole.ADMIN).expect(200);
+      expect(adminService.getDoctors).toHaveBeenCalled();
+    });
+    it('validates the status before invoking the admin service', async () => {
+      await request(app.getHttpServer()).patch('/api/admin/doctors/doctor-1/status')
+        .set('x-test-role', UserRole.ADMIN).send({ status: 'REJECTED' }).expect(400);
+      expect(adminService.updateDoctorStatus).not.toHaveBeenCalled();
+      await request(app.getHttpServer()).patch('/api/admin/doctors/doctor-1/status')
+        .set('x-test-role', UserRole.ADMIN).send({ status: 'SUSPENDED' }).expect(200);
+      expect(adminService.updateDoctorStatus).toHaveBeenCalledWith('doctor-1', 'SUSPENDED');
+    });
     const adminRoutes: Array<['get' | 'patch', string]> = [
+      ['get', '/api/admin/doctors'],
       ['get', '/api/admin/pending-doctors'],
       ['get', '/api/admin/dashboard/stats'],
       ['patch', '/api/admin/doctors/doctor-1/status'],

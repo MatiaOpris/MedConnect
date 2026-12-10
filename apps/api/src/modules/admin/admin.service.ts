@@ -6,6 +6,16 @@ import { DoctorApprovalStatus } from '@prisma/client';
 export class AdminService {
   constructor(private prisma: PrismaService) {}
 
+  getDoctors() {
+    return this.prisma.doctorProfile.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: { select: { id: true, firstName: true, lastName: true, email: true, phoneNumber: true } },
+        specialties: { include: { specialty: true } },
+      },
+    });
+  }
+
   async getPendingDoctors() {
     return this.prisma.doctorProfile.findMany({
       where: { approvalStatus: DoctorApprovalStatus.PENDING },
@@ -27,7 +37,7 @@ export class AdminService {
     return this.prisma.doctorProfile.update({
       where: { id: doctorId },
       data: { approvalStatus: status },
-      include: { user: true },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, phoneNumber: true } } },
     });
   }
 
@@ -37,7 +47,7 @@ export class AdminService {
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const [appointmentsToday, totalUsers, totalDoctors, approvedDoctors] = await Promise.all([
+    const [appointmentsToday, totalUsers, totalDoctors, approvedDoctors, pendingDoctors] = await Promise.all([
       this.prisma.appointment.count({
         where: {
           startTime: { gte: today, lt: tomorrow },
@@ -48,6 +58,7 @@ export class AdminService {
       this.prisma.doctorProfile.count({
         where: { approvalStatus: DoctorApprovalStatus.APPROVED },
       }),
+      this.prisma.doctorProfile.count({ where: { approvalStatus: DoctorApprovalStatus.PENDING } }),
     ]);
 
     return {
@@ -55,7 +66,7 @@ export class AdminService {
       totalUsers,
       totalDoctors,
       approvedDoctors,
-      pendingDoctors: totalDoctors - approvedDoctors,
+      pendingDoctors,
     };
   }
 }

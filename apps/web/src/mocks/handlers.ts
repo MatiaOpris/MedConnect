@@ -6,6 +6,7 @@ import {
   registerPatientSchema,
   updateProfileSchema,
   updateWeeklyScheduleSchema,
+  consultationNoteSchema,
   type WeeklyScheduleSlot,
 } from '@medconnect/shared'
 
@@ -207,6 +208,20 @@ export const MOCK_DOCTORS = [
 
 export const MOCK_DOCTOR = MOCK_DOCTORS[0]
 
+const initialAdminDoctors = [
+  ...mockPendingDoctors,
+  ...MOCK_DOCTORS.map((doctor) => ({ ...doctor, approvalStatus: 'APPROVED' })),
+]
+let adminDoctors = structuredClone(initialAdminDoctors)
+export function resetMockAdminDoctors() { adminDoctors = structuredClone(initialAdminDoctors) }
+
+function adminAccessError(request: Request) {
+  const user = getSignedInMockUser(request)
+  if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+  if (user.role !== 'admin') return HttpResponse.json({ message: 'Acces restricționat administratorilor.' }, { status: 403 })
+  return null
+}
+
 export interface MockAppointmentRecord {
   id: string
   patientId: string
@@ -219,7 +234,7 @@ export interface MockAppointmentRecord {
   price: number
   videoRoomUrl?: string
   cancellationReason?: string
-  consultationNote?: { recommendations: string; diagnosis?: string; aiSummary?: string | null } | null
+  consultationNote?: { recommendations: string; diagnosis?: string; clinicalNotes?: string; aiSummary?: string | null; id?: string; appointmentId?: string; createdAt?: string; updatedAt?: string } | null
   doctor: typeof MOCK_DOCTORS[0]
   specialty: { id: string; name: string }
 }
@@ -255,6 +270,17 @@ const INITIAL_MOCK_APPOINTMENTS: MockAppointmentRecord[] = [
 ]
 
 const mockAppointmentTime = Date.now()
+function patientAppointment(appointment: MockAppointmentRecord) {
+  const note = appointment.consultationNote
+  return {
+    ...appointment,
+    consultationNote: note ? {
+      diagnosis: note.diagnosis, recommendations: note.recommendations, aiSummary: note.aiSummary,
+      createdAt: note.createdAt, updatedAt: note.updatedAt,
+    } : note,
+  }
+}
+
 let activeAppointments: MockAppointmentRecord[] = [...INITIAL_MOCK_APPOINTMENTS, ...mockAppointments()]
 
 export function resetMockAppointments() {
@@ -288,6 +314,42 @@ function mockAppointments(): MockAppointmentRecord[] {
 }
 
 export const handlers = [
+  http.post('/api/appointments/:id/notes', async ({ params, request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    const appointment = activeAppointments.find(({ id }) => id === params.id)
+    if (!appointment) return HttpResponse.json({ message: 'Programarea nu a fost găsită.' }, { status: 404 })
+    if (user.id !== 'user-doctor-1' || !appointment.id.startsWith('demo-')) {
+      return HttpResponse.json({ message: 'Programarea aparține altui medic.' }, { status: 403 })
+    }
+    const result = consultationNoteSchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues.map((issue) => issue.message) }, { status: 400 })
+    if (appointment.status !== 'CONFIRMED' && appointment.status !== 'COMPLETED') {
+      return HttpResponse.json({ message: 'Programarea nu permite salvarea notițelor.' }, { status: 409 })
+    }
+    if (Date.parse(appointment.startTime) > Date.now()) {
+      return HttpResponse.json({ message: 'Consultația nu a început.' }, { status: 400 })
+    }
+    const timestamp = new Date().toISOString()
+    appointment.consultationNote = {
+      ...result.data, id: appointment.consultationNote?.id ?? crypto.randomUUID(), appointmentId: appointment.id,
+      createdAt: appointment.consultationNote?.createdAt ?? timestamp, updatedAt: timestamp, aiSummary: null,
+    }
+    appointment.status = 'COMPLETED'
+    return HttpResponse.json(appointment.consultationNote)
+  }),
+  http.get('/api/appointments/:id/notes', ({ params, request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    const appointment = activeAppointments.find(({ id }) => id === params.id)
+    if (!appointment) return HttpResponse.json({ message: 'Programarea nu a fost găsită.' }, { status: 404 })
+    const doctor = user.role === 'doctor' && user.id === 'user-doctor-1' && appointment.id.startsWith('demo-')
+    const patient = user.role === 'patient' && user.id === appointment.patientId
+    if (!doctor && !patient) return HttpResponse.json({ message: 'Acces interzis.' }, { status: 403 })
+    if (!appointment.consultationNote) return HttpResponse.json({ message: 'Notițele nu există încă.' }, { status: 404 })
+    return HttpResponse.json(doctor ? appointment.consultationNote : patientAppointment(appointment).consultationNote)
+  }),
   http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a vedea programul.' }, { status: 401 })
@@ -317,7 +379,7 @@ export const handlers = [
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'patient') return HttpResponse.json({ message: 'Acces restricționat pacienților.' }, { status: 403 })
-    return HttpResponse.json(activeAppointments.filter(({ patientId }) => patientId === user.id))
+    return HttpResponse.json(activeAppointments.filter(({ patientId }) => patientId === user.id).map(patientAppointment))
   }),
   http.get('/api/appointments/my-doctor', ({ request }) => {
     const user = getSignedInMockUser(request)
@@ -373,7 +435,7 @@ export const handlers = [
     const specialtyId = (url.searchParams.get('specialtyId') || '').trim()
     const city = (url.searchParams.get('city') || '').toLowerCase().trim()
 
-    let filtered = [...MOCK_DOCTORS]
+    let filtered = MOCK_DOCTORS.filter((doctor) => adminDoctors.find((entry) => entry.id === doctor.id)?.approvalStatus === 'APPROVED')
 
     if (query) {
       filtered = filtered.filter((doc) => {
@@ -459,7 +521,7 @@ export const handlers = [
       appointment.cancellationReason = body.reason
     }
 
-    return HttpResponse.json(appointment)
+    return HttpResponse.json(patientAppointment(appointment))
   }),
 
   http.patch('/api/appointments/:id/reschedule', async ({ params, request }) => {
@@ -475,7 +537,7 @@ export const handlers = [
     appointment.endTime = new Date(newStart.getTime() + durationMs).toISOString()
     appointment.status = 'PENDING'
 
-    return HttpResponse.json(appointment)
+    return HttpResponse.json(patientAppointment(appointment))
   }),
 
   // Mock Auth Me (Team Matia)
@@ -648,30 +710,38 @@ export const handlers = [
   }),
 
   // Admin dashboard stats
-  http.get('/api/admin/dashboard/stats', async () => {
+  http.get('/api/admin/dashboard/stats', ({ request }) => {
+    const denied = adminAccessError(request)
+    if (denied) return denied
     return HttpResponse.json({
       totalUsers: 14,
-      totalDoctors: 4,
-      approvedDoctors: 3,
-      pendingDoctors: mockPendingDoctors.length,
+      totalDoctors: adminDoctors.length,
+      approvedDoctors: adminDoctors.filter((doctor) => doctor.approvalStatus === 'APPROVED').length,
+      pendingDoctors: adminDoctors.filter((doctor) => doctor.approvalStatus === 'PENDING').length,
       appointmentsToday: 2,
     })
   }),
 
   // Admin pending doctors list
-  http.get('/api/admin/pending-doctors', async () => {
-    return HttpResponse.json(mockPendingDoctors)
+  http.get('/api/admin/doctors', ({ request }) => {
+    const denied = adminAccessError(request)
+    return denied ?? HttpResponse.json(adminDoctors)
+  }),
+  http.get('/api/admin/pending-doctors', ({ request }) => {
+    const denied = adminAccessError(request)
+    return denied ?? HttpResponse.json(adminDoctors.filter((doctor) => doctor.approvalStatus === 'PENDING'))
   }),
 
   // Admin update doctor status
   http.patch('/api/admin/doctors/:id/status', async ({ params, request }) => {
+    const denied = adminAccessError(request)
+    if (denied) return denied
     const { id } = params
     const body = (await request.json()) as { status: string }
-    const doctorIndex = mockPendingDoctors.findIndex((d) => d.id === id)
-    if (doctorIndex !== -1) {
-      mockPendingDoctors[doctorIndex].approvalStatus = body.status
-      mockPendingDoctors.splice(doctorIndex, 1)
-    }
-    return HttpResponse.json({ success: true, doctorId: id, status: body.status })
+    if (!['PENDING', 'APPROVED', 'SUSPENDED'].includes(body.status)) return HttpResponse.json({ message: 'Stare invalidă.' }, { status: 400 })
+    const doctor = adminDoctors.find((doctor) => doctor.id === id)
+    if (!doctor) return HttpResponse.json({ message: 'Medicul nu a fost găsit.' }, { status: 404 })
+    doctor.approvalStatus = body.status
+    return HttpResponse.json(doctor)
   }),
 ]

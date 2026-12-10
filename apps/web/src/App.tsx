@@ -22,6 +22,8 @@ import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoleViewPage } from './features/dashboard/RoleViewPage';
 import { WeeklySchedulePage } from './features/schedule/WeeklySchedulePage';
+import { RequireAdmin } from './features/admin/RequireAdmin';
+import { AdminDoctorsPage } from './features/admin/AdminDoctorsPage';
 
 function HomePage() {
   return (
@@ -184,6 +186,8 @@ export function App() {
             />
 
             {/* Admin routes */}
+            <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<AdminDoctorsPage />} />
             <Route
               path="/admin/users"
               element={
@@ -216,6 +220,8 @@ export function App() {
               }
             />
 
+            <Route path="/admin/*" element={<AdminDoctorsPage />} />
+            </Route>
             {/* Other modules */}
             <Route path="/doctors/:id" element={<DoctorProfilePage />} />
             <Route path="/search" element={<DoctorSearchPage />} />
@@ -225,15 +231,6 @@ export function App() {
                 <PlaceholderPage
                   title="Triaj Asistat de AI"
                   description="Endpoint & UI de triaj inteligent conform Issue #27 (disclaimer orientativ, fără date medicale PII)."
-                />
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <PlaceholderPage
-                  title="Panou Administrator"
-                  description="Aprobare/suspendare medici și gestionare specialități conform Issue #10 & #15."
                 />
               }
             />

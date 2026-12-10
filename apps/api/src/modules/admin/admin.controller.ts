@@ -5,6 +5,8 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole, DoctorApprovalStatus } from '@medconnect/shared';
+import { z } from 'zod';
+import { parseBody } from '../../common/validation/parse-body';
 
 @ApiTags('Admin')
 @Controller('admin')
@@ -12,6 +14,12 @@ import { UserRole, DoctorApprovalStatus } from '@medconnect/shared';
 @Roles(UserRole.ADMIN)
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
+
+  @Get('doctors')
+  @ApiOperation({ summary: 'Lista medicilor cu toate stările de aprobare' })
+  getDoctors() {
+    return this.adminService.getDoctors();
+  }
 
   @Get('pending-doctors')
   @ApiOperation({ summary: 'Listă medici în așteptare pentru aprobare' })
@@ -23,8 +31,9 @@ export class AdminController {
   @ApiOperation({ summary: 'Aprobare sau suspendare cont de medic' })
   async updateDoctorStatus(
     @Param('id') id: string,
-    @Body('status') status: DoctorApprovalStatus,
+    @Body() body: unknown,
   ) {
+    const { status } = parseBody(z.object({ status: z.nativeEnum(DoctorApprovalStatus) }).strict(), body);
     return this.adminService.updateDoctorStatus(id, status);
   }
 

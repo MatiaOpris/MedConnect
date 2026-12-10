@@ -1,6 +1,7 @@
 import type { UserRole } from '../../features/auth/types/auth'
 import {
   LayoutDashboard,
+  ShieldCheck,
   Calendar,
   FileText,
   Pill,
@@ -34,6 +35,7 @@ export const navigationByRole: Record<UserRole, NavItem[]> = {
     { label: 'Consultations', href: '/consultations', icon: Stethoscope },
   ],
   admin: [
+    { label: 'Panou Admin', href: '/admin', icon: ShieldCheck },
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'User Management', href: '/admin/users', icon: Users },
     { label: 'Clinics & Departments', href: '/admin/departments', icon: Building2 },
