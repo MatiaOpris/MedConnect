@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
+import { AdminTools } from './AdminTools';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -78,5 +79,6 @@ export function AdminDoctorsPage() {
     <header className="space-y-2"><h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Panou Administrator</h1>
       <p className="text-muted-foreground">Verifică medicii în așteptare și gestionează medicii aprobați.</p></header>
     <AdminDoctorsPanel />
+    <AdminTools />
   </div>;
 }

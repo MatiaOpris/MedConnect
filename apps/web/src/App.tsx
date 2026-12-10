@@ -27,6 +27,7 @@ import { RoleViewPage } from './features/dashboard/RoleViewPage';
 import { WeeklySchedulePage } from './features/schedule/WeeklySchedulePage';
 import { RequireAdmin } from './features/admin/RequireAdmin';
 import { AdminDoctorsPage } from './features/admin/AdminDoctorsPage';
+import { AdminSpecialtiesPage } from './features/admin/AdminSpecialtiesPage';
 
 function HomePage() {
   return (
@@ -171,6 +172,7 @@ export function App() {
             {/* Admin routes */}
             <Route element={<RequireAdmin />}>
               <Route path="/admin" element={<AdminDoctorsPage />} />
+              <Route path="/admin/specialties" element={<AdminSpecialtiesPage />} />
               <Route
                 path="/admin/users"
                 element={
