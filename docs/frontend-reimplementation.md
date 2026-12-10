@@ -6,7 +6,7 @@ Modificările sunt în frontend, mock-uri și teste. Nu adaugă endpointuri, mig
 
 În **Agenda programărilor**, medicul deschide editorul din cardul unei consultații confirmate/finalizate care a început. Editorul folosește `GET` și `POST /api/appointments/:id/notes` pentru citire, creare și editare. Salvarea marchează consultația ca finalizată, conform API-ului existent.
 
-Diagnosticul și recomandările sunt pentru pacient; notițele clinice sunt private. Un draft se păstrează la închiderea/redeschiderea panoului și la eșecul salvării. Cererile de salvare duplicate sunt blocate. Editarea păstrează regula API-ului de resetare a unui rezumat AI vechi.
+Diagnosticul și recomandările sunt pentru pacient; notițele clinice sunt private. Un draft se păstrează la închiderea/redeschiderea panoului și la eșecul salvării. Cererile de salvare duplicate sunt blocate. Rezumatul AI poate fi generat, previzualizat și editat înainte de salvare; schimbarea diagnosticului sau recomandărilor elimină rezumatul vechi din draft, cu mesaj explicit. Editarea exclusiv a notițelor private păstrează rezumatul.
 
 Controalele existente pentru dosarul medical, confirmare/refuz, anulare, reprogramare și videoconsultație rămân în carduri.
 
