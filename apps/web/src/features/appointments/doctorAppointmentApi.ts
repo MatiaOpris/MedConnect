@@ -13,11 +13,34 @@ export function getDoctorAppointments(token: string | null) {
   });
 }
 
-export function updateDoctorAppointment(id: string, action: 'confirm' | 'reject', reason: string, token: string | null) {
+export interface PatientMedicalRecord {
+  allergies: string[];
+  chronicConditions: string[];
+  currentMedications: string[];
+  updatedAt: string | null;
+}
+
+export function getAppointmentPatientRecord(appointmentId: string, token: string | null) {
+  return fetchApi<PatientMedicalRecord>(`/appointments/${encodeURIComponent(appointmentId)}/patient-record`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+}
+
+export function updateDoctorAppointment(
+  id: string,
+  action: 'confirm' | 'reject' | 'doctor-cancel' | 'doctor-reschedule',
+  reason: string,
+  token: string | null,
+  startTime?: string,
+) {
   // The mutation response omits the patient and specialty relations.
   return fetchApi<AppointmentVideoDetails & { cancellationReason?: string | null }>(`/appointments/${encodeURIComponent(id)}/${action}`, {
     method: 'PATCH',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: JSON.stringify(action === 'reject' ? { reason: reason.trim() } : {}),
+    body: JSON.stringify(
+      action === 'reject' || action === 'doctor-cancel' ? { reason: reason.trim() }
+        : action === 'doctor-reschedule' ? { startTime }
+          : {},
+    ),
   });
 }

@@ -18,6 +18,7 @@ servers:
     description: Local backend
 tags:
   - name: Auth
+  - name: Users
   - name: Specialties
   - name: Doctors
   - name: Appointments
@@ -84,6 +85,79 @@ paths:
                 type: object
                 properties:
                   message: { type: string, example: Logged out successfully }
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset link by email
+      description: >-
+        Always answers 200 with the same message, whether the account exists or not.
+        If it exists, previous unused links are invalidated and a new single-use link
+        (valid PASSWORD_RESET_TTL_MINUTES, default 30) is emailed to
+        FRONTEND_URL/reset-password?token=...
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: Request accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Dacă există un cont pentru această adresă, vei primi un email cu instrucțiuni.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: Too many requests from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with a reset link token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string, description: Token from the emailed link }
+                password:
+                  type: string
+                  minLength: 8
+                  description: Same rule as registration (at least 8 characters, one uppercase letter, one digit)
+      responses:
+        '200':
+          description: Password changed, the link can no longer be used
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Parola a fost schimbată. Te poți autentifica. }
+        '400':
+          description: Weak password, or the link is invalid, expired or already used
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Too many requests from this IP (LOGIN_RATE_LIMIT per minute, default 10)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/auth/me:
     get:
       tags: [Auth]
@@ -98,6 +172,63 @@ paths:
                 properties:
                   user: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/users/me/export:
+    get:
+      tags: [Users]
+      summary: Export my personal data (GDPR)
+      description: |
+        Any role. Returns everything stored about the logged in user as a downloadable JSON file:
+        account (no password hash), consent with its date, medical record, own appointments
+        (doctor, specialty, status, times, price, type and the patient-visible part of the notes:
+        diagnosis, recommendations, aiSummary; never the doctor's clinicalNotes) and own reviews.
+        Doctors also get their doctorProfile, without any data about their patients.
+      responses:
+        '200':
+          description: The export file
+          headers:
+            Content-Disposition:
+              description: Download as a file
+              schema: { type: string, example: 'attachment; filename="medconnect-export-2026-12-07.json"' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataExport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/users/me:
+    delete:
+      tags: [Users]
+      summary: Delete my account (patients only)
+      description: |
+        Requires the current password. In one transaction: future PENDING/CONFIRMED appointments are
+        cancelled (reason "Cont șters de pacient"), the medical record and reviews are deleted and the
+        user is anonymized (not removed, so past appointments and their notes stay for medical
+        integrity). The auth cookie is cleared and older tokens of this account stop working.
+        Doctor and admin accounts are deleted through an administrator (403).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, example: Parola123 }
+      responses:
+        '200':
+          description: Account deleted, cookie cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Contul a fost șters. Datele personale au fost eliminate, iar istoricul consultațiilor a fost anonimizat. }
+                  cancelledAppointments: { type: integer, example: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Not logged in, or wrong password
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/specialties:
     get:
       tags: [Specialties]
@@ -111,6 +242,70 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Specialty' }
+    post:
+      tags: [Specialties]
+      summary: Add a specialty (admin)
+      description: The name must be unique, the letter case is ignored. A name that exists already returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80, example: Urologie }
+                description: { type: string, maxLength: 300, nullable: true }
+      responses:
+        '201':
+          description: Specialty created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Specialty' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/specialties/{id}:
+    patch:
+      tags: [Specialties]
+      summary: Edit a specialty (admin)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                description: { type: string, maxLength: 300, nullable: true }
+      responses:
+        '200':
+          description: Specialty updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Specialty' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Specialties]
+      summary: Delete a specialty (admin)
+      description: A specialty used by doctors or appointments cannot be deleted (409).
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Specialty deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/doctors/me/weekly-schedule:
     get:
       tags: [Doctors]
@@ -294,6 +489,134 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DoctorProfile' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/me/breaks:
+    get:
+      tags: [Doctors]
+      summary: Daily breaks of the logged in doctor
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Break' }
+    post:
+      tags: [Doctors]
+      summary: Add one
+      description: A break cannot overlap another break on the same day. The calendar offers no slot that touches a break.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BreakInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Break' }
+        '400': { description: Invalid data }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/breaks/{id}:
+    patch:
+      tags: [Doctors]
+      summary: Change one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BreakInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Break' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Doctors]
+      summary: Delete one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/doctors/me/leaves:
+    get:
+      tags: [Doctors]
+      summary: Leave days of the logged in doctor
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Leave' }
+    post:
+      tags: [Doctors]
+      summary: Add one
+      description: Dates are included. A leave cannot overlap another leave or end in the past. The calendar returns no slots in these days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Leave' }
+        '400': { description: Invalid data }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/leaves/{id}:
+    patch:
+      tags: [Doctors]
+      summary: Change one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Leave' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Doctors]
+      summary: Delete one
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean, example: true }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/doctors/{id}/availability:
     get:
       tags: [Doctors]
@@ -466,6 +789,54 @@ paths:
               schema: { $ref: '#/components/schemas/Appointment' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/appointments/{id}/doctor-cancel:
+    patch:
+      tags: [Appointments]
+      summary: Cancel an upcoming appointment (doctor)
+      description: Only the doctor of a pending or confirmed appointment can cancel it before it starts. The patient receives an email.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Appointment cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/appointments/{id}/doctor-reschedule:
+    patch:
+      tags: [Appointments]
+      summary: Reschedule an upcoming appointment (doctor)
+      description: Only the doctor of a pending or confirmed appointment can move it before it starts. Duration and status are preserved; the patient receives an email with both times.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startTime]
+              properties:
+                startTime: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Appointment rescheduled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/appointments/{id}/notes:
     post:
       tags: [Appointments]
@@ -669,6 +1040,33 @@ components:
         message: { type: string, example: The selected slot overlaps with another appointment of the doctor. }
     UserRole: { type: string, enum: [PATIENT, DOCTOR, ADMIN] }
     DayOfWeek: { type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] }
+    BreakInput:
+      type: object
+      required: [dayOfWeek, startTime, endTime]
+      properties:
+        dayOfWeek: { $ref: '#/components/schemas/DayOfWeek' }
+        startTime: { type: string, example: '12:00' }
+        endTime: { type: string, example: '13:00' }
+    Break:
+      allOf:
+        - { $ref: '#/components/schemas/BreakInput' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            doctorId: { type: string, format: uuid }
+    LeaveInput:
+      type: object
+      required: [startDate, endDate]
+      properties:
+        startDate: { type: string, format: date, example: '2026-12-24' }
+        endDate: { type: string, format: date, example: '2026-12-31' }
+        reason: { type: string, nullable: true, maxLength: 200, example: Holiday }
+    Leave:
+      allOf:
+        - { $ref: '#/components/schemas/LeaveInput' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
     WeeklyScheduleSlot:
       type: object
       properties:
@@ -692,6 +1090,101 @@ components:
         phoneNumber: { type: string, nullable: true, example: '+40721000111' }
         role: { $ref: '#/components/schemas/UserRole' }
         gdprConsent: { type: boolean, example: true }
+    DataExport:
+      type: object
+      properties:
+        exportedAt: { type: string, format: date-time }
+        account:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            firstName: { type: string }
+            lastName: { type: string }
+            phoneNumber: { type: string, nullable: true }
+            role: { $ref: '#/components/schemas/UserRole' }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        consent:
+          type: object
+          properties:
+            gdprConsent: { type: boolean, example: true }
+            gdprConsentAt: { type: string, format: date-time, nullable: true }
+        medicalRecord:
+          type: object
+          nullable: true
+          properties:
+            allergies: { type: array, items: { type: string } }
+            chronicConditions: { type: array, items: { type: string } }
+            currentMedications: { type: array, items: { type: string } }
+            updatedAt: { type: string, format: date-time }
+        appointments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              doctor:
+                type: object
+                properties:
+                  name: { type: string, example: Ana Ionescu }
+                  clinicName: { type: string }
+                  city: { type: string }
+              specialty: { type: string, example: Cardiologie }
+              type: { $ref: '#/components/schemas/ConsultationType' }
+              status: { $ref: '#/components/schemas/AppointmentStatus' }
+              startTime: { type: string, format: date-time }
+              endTime: { type: string, format: date-time }
+              price: { type: string, example: '120' }
+              cancellationReason: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+              consultationNote:
+                type: object
+                nullable: true
+                properties:
+                  diagnosis: { type: string }
+                  recommendations: { type: string }
+                  aiSummary: { type: string, nullable: true }
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+        reviews:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              doctor: { type: string, example: Ana Ionescu }
+              rating: { type: integer, minimum: 1, maximum: 5 }
+              comment: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+        doctorProfile:
+          type: object
+          description: Only for doctors
+          properties:
+            clinicName: { type: string }
+            city: { type: string }
+            experienceYears: { type: integer }
+            consultationFee: { type: string, example: '150' }
+            approvalStatus: { $ref: '#/components/schemas/DoctorApprovalStatus' }
+            bio: { type: string, nullable: true }
+            specialties: { type: array, items: { type: string } }
+            consultationTypes:
+              type: array
+              items:
+                type: object
+                properties:
+                  type: { $ref: '#/components/schemas/ConsultationType' }
+                  durationMinutes: { type: integer }
+                  price: { type: string }
+            weeklySchedules:
+              type: array
+              items:
+                type: object
+                properties:
+                  dayOfWeek: { $ref: '#/components/schemas/DayOfWeek' }
+                  startTime: { type: string }
+                  endTime: { type: string }
+                  isBreak: { type: boolean }
     AuthResponse:
       type: object
       properties:

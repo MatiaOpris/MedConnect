@@ -24,9 +24,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
+  /**
+   * Un cont șters (anonimizat, `deletedAt` setat) nu mai are sesiune validă: `null` → 401,
+   * chiar dacă token-ul emis înainte de ștergere nu a expirat încă.
+   */
   async validate(payload: { sub: string; email: string; role: string }) {
     const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
+      where: { id: payload.sub, deletedAt: null },
       select: {
         id: true,
         email: true,

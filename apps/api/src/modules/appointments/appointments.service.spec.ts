@@ -1,18 +1,22 @@
 import { Test } from '@nestjs/testing';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { aiSummarizeSchema, cancelAppointmentSchema, consultationNoteSchema, rescheduleAppointmentSchema } from '@medconnect/shared';
+import { aiSummarizeSchema, cancelAppointmentSchema, consultationNoteSchema, CreateAppointmentInput, rescheduleAppointmentSchema } from '@medconnect/shared';
 import { AppointmentsService } from './appointments.service';
 import { AppointmentStatus, ConsultationType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { VideoService } from '../video/video.service';
 import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
+import { fitsWeeklySchedule } from './appointment-schedule';
 
 const mockPrisma = {
-  appointment: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+  doctorProfile: { findUnique: jest.fn() },
+  weeklySchedule: { findMany: jest.fn() },
+  appointment: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
   consultationNote: { findUnique: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
   $transaction: jest.fn(),
 };
-const mockNotifications = { notifyConfirmed: jest.fn() };
+const mockNotifications = { notifyConfirmed: jest.fn(), notifyDoctorChanged: jest.fn() };
+const mockVideo = { createRoom: jest.fn() };
 
 const future = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
 
@@ -34,17 +38,21 @@ describe('AppointmentsService', () => {
     jest.resetAllMocks();
     mockPrisma.appointment.update.mockImplementation(async ({ data }) => ({ id: 'app-1', ...data }));
     mockPrisma.consultationNote.upsert.mockImplementation(async ({ create }) => ({ id: 'note-1', ...create }));
+    mockPrisma.appointment.create.mockImplementation(async ({ data }) => ({ id: 'app-new', ...data }));
+    mockPrisma.weeklySchedule.findMany.mockResolvedValue([]);
     mockPrisma.$transaction.mockImplementation((fn: (t: typeof mockPrisma) => unknown) => fn(mockPrisma));
+    mockVideo.createRoom.mockResolvedValue({ roomName: 'medconnect-new', roomUrl: 'https://medconnect.daily.co/medconnect-new' });
     const module = await Test.createTestingModule({
       providers: [
         AppointmentsService,
         { provide: PrismaService, useValue: mockPrisma },
-        { provide: VideoService, useValue: {} },
+        { provide: VideoService, useValue: mockVideo },
         { provide: AppointmentNotificationsService, useValue: mockNotifications },
       ],
     }).compile();
     service = module.get(AppointmentsService);
   });
+  afterEach(() => jest.restoreAllMocks());
 
   describe('confirm and reject (doctor)', () => {
     it('only the doctor of the appointment can confirm', async () => {
@@ -84,6 +92,176 @@ describe('AppointmentsService', () => {
       const result = await service.rejectAppointment('app-1', 'doctor-user-1', 'On holiday');
 
       expect(result).toMatchObject({ status: 'REJECTED', cancellationReason: 'On holiday' });
+      expect(mockNotifications.notifyDoctorChanged).toHaveBeenCalledWith('app-1');
+    });
+
+    it('cancels a confirmed upcoming appointment and notifies the patient', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+
+      const result = await service.cancelAppointmentAsDoctor('app-1', 'doctor-user-1', 'Medic indisponibil');
+
+      expect(result).toMatchObject({ status: 'CANCELLED', cancellationReason: 'Medic indisponibil' });
+      expect(mockNotifications.notifyDoctorChanged).toHaveBeenCalledWith('app-1');
+    });
+
+    it('does not allow another doctor to cancel an appointment', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+
+      await expect(service.cancelAppointmentAsDoctor('app-1', 'other-doctor')).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+    });
+
+    it('reschedules a confirmed appointment and notifies with its previous time', async () => {
+      const current = appointment({ status: 'CONFIRMED' });
+      mockPrisma.appointment.findUnique.mockResolvedValue(current);
+      mockPrisma.appointment.findFirst.mockResolvedValue(null);
+      const newStart = future(72).toISOString();
+
+      const result = await service.rescheduleAppointmentAsDoctor('app-1', 'doctor-user-1', newStart);
+
+      expect(result.startTime).toEqual(new Date(newStart));
+      expect(result.endTime.getTime() - result.startTime.getTime()).toBe(30 * 60 * 1000);
+      expect(mockPrisma.appointment.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'app-1' },
+        data: expect.objectContaining({ startTime: new Date(newStart) }),
+      }));
+      expect(mockNotifications.notifyDoctorChanged).toHaveBeenCalledWith('app-1', current.startTime);
+    });
+
+    it('does not reschedule into an overlapping slot', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+      mockPrisma.appointment.findFirst.mockResolvedValue({ id: 'other' });
+
+      await expect(service.rescheduleAppointmentAsDoctor('app-1', 'doctor-user-1', future(72).toISOString()))
+        .rejects.toThrow(ConflictException);
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+      expect(mockNotifications.notifyDoctorChanged).not.toHaveBeenCalled();
+    });
+
+    it('cannot confirm a pending appointment that already started', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ startTime: future(-0.1) }));
+
+      await expect(service.confirmAppointment('app-1', 'doctor-user-1')).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+      expect(mockNotifications.notifyConfirmed).not.toHaveBeenCalled();
+    });
+
+    it('reports a non-pending appointment in Romanian', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED' }));
+
+      await expect(service.confirmAppointment('app-1', 'doctor-user-1')).rejects.toThrow('Doar o programare în așteptare poate fi confirmată.');
+      await expect(service.rejectAppointment('app-1', 'doctor-user-1')).rejects.toThrow('Doar o programare în așteptare poate fi refuzată.');
+    });
+  });
+
+  describe('createAppointment (patient)', () => {
+    // Monday 16 November 2026; Bucharest is UTC+2 then, so 10:00 local = 08:00Z
+    const NOW = Date.parse('2026-11-10T12:00:00Z');
+    const local = (hhmm: string) => new Date(`2026-11-16T${hhmm}:00+02:00`).toISOString();
+    const workday = [
+      { dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '13:00', isBreak: false },
+      { dayOfWeek: 'MONDAY', startTime: '11:00', endTime: '11:30', isBreak: true },
+    ];
+    const doctor = (overrides = {}) => ({
+      id: 'doc-1',
+      approvalStatus: 'APPROVED',
+      consultationFee: 150,
+      consultationTypes: [{ type: ConsultationType.ONLINE, durationMinutes: 30, price: 100 }],
+      specialties: [{ specialtyId: 'spec-1' }],
+      weeklySchedules: workday,
+      ...overrides,
+    });
+    const input = (overrides: Record<string, string> = {}) => ({
+      doctorId: 'doc-1',
+      specialtyId: 'spec-1',
+      type: ConsultationType.ONLINE,
+      startTime: local('09:30'),
+      ...overrides,
+    }) as CreateAppointmentInput;
+
+    beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      mockPrisma.doctorProfile.findUnique.mockResolvedValue(doctor());
+      mockPrisma.appointment.findFirst.mockResolvedValue(null);
+    });
+
+    it('creates a pending appointment inside the schedule', async () => {
+      const result = await service.createAppointment('patient-1', input({ type: ConsultationType.IN_PERSON }));
+
+      expect(result).toMatchObject({ status: 'PENDING', specialtyId: 'spec-1', price: 150, videoRoomUrl: undefined });
+      expect(result.startTime).toEqual(new Date(local('09:30')));
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+    });
+
+    it('rejects a start time in the past', async () => {
+      await expect(service.createAppointment('patient-1', input({ startTime: '2026-11-09T08:00:00.000Z' })))
+        .rejects.toThrow(new BadRequestException('Nu se pot face programări în trecut.'));
+      expect(mockPrisma.appointment.create).not.toHaveBeenCalled();
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+    });
+
+    it('rejects a specialty the doctor does not offer with a clear 400', async () => {
+      await expect(service.createAppointment('patient-1', input({ specialtyId: 'spec-other' })))
+        .rejects.toThrow(new BadRequestException('Specialitatea selectată nu este oferită de acest medic.'));
+      expect(mockPrisma.appointment.create).not.toHaveBeenCalled();
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['before the working hours', '08:45'],
+      ['across the end of the working hours', '12:45'],
+      ['across a break', '10:45'],
+      ['inside a break', '11:00'],
+    ])('rejects an interval %s', async (_, hhmm) => {
+      await expect(service.createAppointment('patient-1', input({ startTime: local(hhmm) })))
+        .rejects.toThrow(new BadRequestException('Intervalul ales este în afara programului de lucru al medicului.'));
+      expect(mockPrisma.appointment.create).not.toHaveBeenCalled();
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+    });
+
+    it('rejects a day without working hours', async () => {
+      const tuesday = new Date('2026-11-17T09:30:00+02:00').toISOString();
+
+      await expect(service.createAppointment('patient-1', input({ startTime: tuesday }))).rejects.toThrow(BadRequestException);
+    });
+
+    it('does not restrict a doctor without any schedule rows', async () => {
+      mockPrisma.doctorProfile.findUnique.mockResolvedValue(doctor({ weeklySchedules: [] }));
+
+      await service.createAppointment('patient-1', input({ startTime: local('22:00') }));
+
+      expect(mockPrisma.appointment.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts an interval that ends exactly at a break or at the end of the day', async () => {
+      await service.createAppointment('patient-1', input({ startTime: local('10:30') }));
+      await service.createAppointment('patient-1', input({ startTime: local('12:30') }));
+
+      expect(mockPrisma.appointment.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not create a video room when the interval overlaps another appointment', async () => {
+      mockPrisma.appointment.findFirst.mockResolvedValue({ id: 'other' });
+
+      await expect(service.createAppointment('patient-1', input())).rejects.toThrow(ConflictException);
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+      expect(mockPrisma.appointment.create).not.toHaveBeenCalled();
+    });
+
+    it('creates the video room after the checks, with the end time, and saves its url', async () => {
+      const result = await service.createAppointment('patient-1', input());
+
+      const endTime = new Date(Date.parse(local('09:30')) + 30 * 60 * 1000);
+      expect(mockVideo.createRoom).toHaveBeenCalledWith(expect.stringMatching(/^medconnect-/), endTime);
+      expect(mockPrisma.appointment.findFirst.mock.invocationCallOrder[0])
+        .toBeLessThan(mockVideo.createRoom.mock.invocationCallOrder[0]);
+      expect(result).toMatchObject({ videoRoomUrl: 'https://medconnect.daily.co/medconnect-new', price: 100, endTime });
+    });
+
+    it('turns the database exclusion constraint error into a 409', async () => {
+      mockPrisma.appointment.create.mockRejectedValue(new Error('violates exclusion constraint "no_overlapping_appointments"'));
+
+      await expect(service.createAppointment('patient-1', input())).rejects.toThrow(ConflictException);
     });
   });
 
@@ -357,6 +535,127 @@ describe('AppointmentsService', () => {
 
       await expect(service.rescheduleAppointment('app-1', 'patient-1', newStart)).rejects.toThrow('connection lost');
     });
+
+    it('rejects a new time outside the weekly schedule of the doctor', async () => {
+      const start = new Date('2026-11-16T10:00:00+02:00'); // Monday
+      jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-10T12:00:00Z'));
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({
+        startTime: new Date('2026-11-12T10:00:00Z'),
+        endTime: new Date('2026-11-12T10:30:00Z'),
+      }));
+      mockPrisma.weeklySchedule.findMany.mockResolvedValue([
+        { dayOfWeek: 'MONDAY', startTime: '12:00', endTime: '16:00', isBreak: false },
+      ]);
+
+      await expect(service.rescheduleAppointment('app-1', 'patient-1', start.toISOString()))
+        .rejects.toThrow(new BadRequestException('Intervalul ales este în afara programului de lucru al medicului.'));
+      expect(mockPrisma.weeklySchedule.findMany).toHaveBeenCalledWith({ where: { doctorId: 'doc-1' } });
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+    });
+
+    it('gives an online appointment a new video room that ends with the new interval', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ type: ConsultationType.ONLINE, videoRoomUrl: 'https://medconnect.daily.co/medconnect-old' }));
+      mockPrisma.appointment.findFirst.mockResolvedValue(null);
+
+      const result = await service.rescheduleAppointment('app-1', 'patient-1', newStart);
+
+      const newEnd = new Date(new Date(newStart).getTime() + 30 * 60 * 1000);
+      expect(mockVideo.createRoom).toHaveBeenCalledWith(expect.stringMatching(/^medconnect-/), newEnd);
+      expect(mockPrisma.appointment.update).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.appointment.update.mock.calls[0][0].data).toMatchObject({
+        endTime: newEnd,
+        videoRoomUrl: 'https://medconnect.daily.co/medconnect-new',
+      });
+      expect(result.videoRoomUrl).toBe('https://medconnect.daily.co/medconnect-new');
+    });
+
+    it('leaves an online appointment unchanged when the new room cannot be created', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ type: ConsultationType.ONLINE }));
+      mockPrisma.appointment.findFirst.mockResolvedValue(null);
+      mockVideo.createRoom.mockRejectedValue(new Error('video provider down'));
+
+      await expect(service.rescheduleAppointment('app-1', 'patient-1', newStart)).rejects.toThrow('video provider down');
+      expect(mockPrisma.appointment.update).not.toHaveBeenCalled();
+    });
+
+    it('does not create a room for an in-person appointment', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ type: ConsultationType.IN_PERSON }));
+      mockPrisma.appointment.findFirst.mockResolvedValue(null);
+
+      await service.rescheduleAppointment('app-1', 'patient-1', newStart);
+
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+      expect(mockPrisma.appointment.update.mock.calls[0][0].data).not.toHaveProperty('videoRoomUrl');
+    });
+
+    it('does not create a room when the new time overlaps', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ type: ConsultationType.ONLINE }));
+      mockPrisma.appointment.findFirst.mockResolvedValue({ id: 'other' });
+
+      await expect(service.rescheduleAppointment('app-1', 'patient-1', newStart)).rejects.toThrow(ConflictException);
+      expect(mockVideo.createRoom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('error messages for the patient are in Romanian', () => {
+    it('unknown appointment and foreign appointment', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(null);
+      await expect(service.cancelAppointment('x', 'patient-1')).rejects.toThrow(new NotFoundException('Programarea nu a fost găsită.'));
+
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment());
+      await expect(service.rescheduleAppointment('app-1', 'patient-2', future(72).toISOString()))
+        .rejects.toThrow(new ForbiddenException('Puteți modifica doar propriile programări.'));
+    });
+
+    it('inactive, started and past cases', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'COMPLETED' }));
+      await expect(service.cancelAppointment('app-1', 'patient-1'))
+        .rejects.toThrow(new ConflictException('Programarea nu poate fi anulată deoarece este finalizată.'));
+
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ startTime: future(-1) }));
+      await expect(service.rescheduleAppointment('app-1', 'patient-1', future(72).toISOString()))
+        .rejects.toThrow(new BadRequestException('O programare care a început deja nu poate fi reprogramată.'));
+
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment());
+      await expect(service.rescheduleAppointment('app-1', 'patient-1', future(-5).toISOString()))
+        .rejects.toThrow(new BadRequestException('Noua oră trebuie să fie în viitor.'));
+    });
+  });
+});
+
+describe('fitsWeeklySchedule', () => {
+  const at = (iso: string) => new Date(iso);
+  const plus30 = (d: Date) => new Date(d.getTime() + 30 * 60 * 1000);
+
+  it('uses the summer offset of Bucharest (UTC+3)', () => {
+    const schedule = [{ dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '10:00', isBreak: false }];
+    const start = at('2026-07-13T06:00:00Z'); // Monday 09:00 local
+
+    expect(fitsWeeklySchedule(start, plus30(start), schedule)).toBe(true);
+    expect(fitsWeeklySchedule(at('2026-07-13T05:30:00Z'), at('2026-07-13T06:00:00Z'), schedule)).toBe(false);
+  });
+
+  it('uses the local day, not the UTC day', () => {
+    // Monday 22:30Z is already Tuesday 00:30 in Bucharest (winter, UTC+2)
+    const schedule = [{ dayOfWeek: 'TUESDAY', startTime: '00:00', endTime: '02:00', isBreak: false }];
+    const start = at('2026-11-16T22:30:00Z');
+
+    expect(fitsWeeklySchedule(start, plus30(start), schedule)).toBe(true);
+  });
+
+  it('allows anything when there are no schedule rows', () => {
+    const start = at('2026-11-16T02:00:00Z');
+    expect(fitsWeeklySchedule(start, plus30(start), [])).toBe(true);
+  });
+
+  it('rejects an interval that needs two working rows', () => {
+    const schedule = [
+      { dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '10:00', isBreak: false },
+      { dayOfWeek: 'MONDAY', startTime: '10:00', endTime: '11:00', isBreak: false },
+    ];
+    const start = at('2026-11-16T07:45:00Z'); // 09:45 local, ends 10:15
+
+    expect(fitsWeeklySchedule(start, plus30(start), schedule)).toBe(false);
   });
 });
 

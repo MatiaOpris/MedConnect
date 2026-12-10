@@ -54,6 +54,7 @@ export class AuthService {
           phoneNumber: data.phoneNumber,
           role: Role.PATIENT,
           gdprConsent: data.gdprConsent,
+          gdprConsentAt: data.gdprConsent ? new Date() : null,
           medicalRecord: {
             create: {},
           },
@@ -105,6 +106,7 @@ export class AuthService {
           phoneNumber: data.phoneNumber,
           role: Role.DOCTOR,
           gdprConsent: data.gdprConsent,
+          gdprConsentAt: data.gdprConsent ? new Date() : null,
           doctorProfile: {
             create: {
               clinicName: data.clinicName,

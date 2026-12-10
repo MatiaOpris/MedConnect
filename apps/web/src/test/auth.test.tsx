@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '../features/auth/context/AuthContext'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { RegisterPage } from '../features/auth/pages/RegisterPage'
+import { RegisterDoctorPage } from '../features/auth/pages/RegisterDoctorPage'
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage'
 
@@ -19,6 +20,7 @@ function renderWithProviders(ui: React.ReactElement, { route = '/' } = {}) {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register/doctor" element={<RegisterDoctorPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/dashboard" element={<div data-testid="dashboard-page">Dashboard</div>} />
@@ -133,7 +135,7 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
         gdprConsent: true, role: 'DOCTOR', specialtyIds: ['spec-1', 'spec-2'],
         clinicName: 'Clinica Centrală', city: 'Cluj-Napoca', experienceYears: 8, consultationFee: 200.5,
       })
-      expect(JSON.parse(localStorage.getItem('medconnect_auth')!).user.role).toBe('doctor')
+      expect(localStorage.getItem('medconnect_auth')).toBeNull()
       expect(screen.queryByRole('button', { name: 'Înregistrează-te ca medic' })).not.toBeInTheDocument()
       expect(screen.queryByRole('group', { name: 'Tipul contului' })).not.toBeInTheDocument()
       expect(screen.queryByLabelText(/First name/i)).not.toBeInTheDocument()
@@ -141,9 +143,8 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
       expect(screen.queryByTestId('dashboard-page')).not.toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Continuă către contul tău' })).not.toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Panou medic' })).toHaveAttribute('href', '/dashboard')
-      await user.click(screen.getByRole('link', { name: 'Panou medic' }))
-      expect(screen.getByTestId('dashboard-page')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Panou medic' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Autentificare' })).toHaveAttribute('href', '/login')
     })
 
     it('blocks invalid professional fields and missing consent before sending a doctor request', async () => {
@@ -166,11 +167,11 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
       await user.clear(fee)
       await user.type(fee, '-20')
       await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
-      expect(await screen.findByText('Selectați cel puțin o specialitate')).toBeInTheDocument()
-      expect(screen.getByText('Numele clinicii/cabinetului este obligatoriu')).toBeInTheDocument()
-      expect(screen.getByText('Orașul este obligatoriu')).toBeInTheDocument()
-      expect(screen.getByText('Experiența nu poate fi negativă')).toBeInTheDocument()
-      expect(screen.getByText('Tariful nu poate fi negativ')).toBeInTheDocument()
+      expect(await screen.findByText('Select at least one specialty.')).toBeInTheDocument()
+      expect(screen.getByText('Enter the name of your clinic or cabinet.')).toBeInTheDocument()
+      expect(screen.getByText('Enter your city.')).toBeInTheDocument()
+      expect(screen.getByText('Experience cannot be negative.')).toBeInTheDocument()
+      expect(screen.getByText('The fee cannot be negative.')).toBeInTheDocument()
       expect(screen.getByText('Select the checkbox to continue.')).toBeInTheDocument()
       expect(submitted).not.toHaveBeenCalled()
     })

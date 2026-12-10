@@ -80,6 +80,36 @@ describe('computeSlots', () => {
     expect(slots.map((s) => s.startTime)).toEqual(['2026-11-16T07:00:00.000Z', '2026-11-16T07:30:00.000Z']);
   });
 
+  it('returns no slots at all on a leave day, including the first and the last day', () => {
+    const schedule = [
+      { dayOfWeek: 'MONDAY', startTime: '08:00', endTime: '09:00', isBreak: false },
+      { dayOfWeek: 'TUESDAY', startTime: '08:00', endTime: '09:00', isBreak: false },
+      { dayOfWeek: 'WEDNESDAY', startTime: '08:00', endTime: '09:00', isBreak: false },
+    ];
+
+    const slots = computeSlots({
+      from: monday,
+      to: '2026-11-18', // Monday to Wednesday
+      durationMinutes: 30,
+      schedule,
+      appointments: [],
+      leaves: [{ startDate: '2026-11-17', endDate: '2026-11-17' }],
+      now: longAgo,
+    });
+
+    const days = [...new Set(slots.map((s) => s.startTime.slice(0, 10)))];
+    expect(days).toEqual(['2026-11-16', '2026-11-18']);
+  });
+
+  it('does not offer a slot that touches a break from the break table', () => {
+    const schedule = [...workDay, { dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '09:30', isBreak: true }];
+
+    const slots = computeSlots({ from: monday, to: monday, durationMinutes: 30, schedule, appointments: [], now: longAgo });
+
+    expect(slots.map((s) => s.startTime)).not.toContain('2026-11-16T07:00:00.000Z');
+    expect(slots).toHaveLength(3);
+  });
+
   it('returns nothing when the doctor has no schedule', () => {
     expect(computeSlots({ from: monday, to: monday, durationMinutes: 30, schedule: [], appointments: [], now: longAgo })).toEqual([]);
   });

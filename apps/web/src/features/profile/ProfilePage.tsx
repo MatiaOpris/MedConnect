@@ -11,6 +11,7 @@ import { ErrorMessage } from '@/components/ui/error-message';
 import { Input } from '@/components/ui/text-input';
 import { useAuth } from '../auth/context/AuthContext';
 import { profileApi, type ContactProfile } from './profileApi';
+import { AccountDataActions } from './AccountDataActions';
 
 const profileFormSchema = z.object({ firstName: profileNameSchema, lastName: profileNameSchema, phoneNumber: profilePhoneSchema });
 type ProfileFields = z.infer<typeof profileFormSchema>;
@@ -85,6 +86,7 @@ export function ProfilePage() {
   });
 
   return (
+    <>
     <Card className="mx-auto my-10 max-w-lg">
       <CardHeader><h1 className="text-2xl font-semibold">My profile</h1></CardHeader>
       <CardContent>
@@ -99,5 +101,14 @@ export function ProfilePage() {
         {user && profile.isSuccess && <ProfileForm key={profile.data.id} profile={profile.data} token={token} />}
       </CardContent>
     </Card>
+    {user && profile.isSuccess && (
+      <div className="mx-auto flex max-w-lg flex-col gap-2">
+        {user.role === 'patient' && (
+          <Button asChild variant="outline"><Link to="/records">Dosarul meu medical</Link></Button>
+        )}
+      </div>
+    )}
+    {user && profile.isSuccess && <AccountDataActions />}
+    </>
   );
 }

@@ -65,7 +65,7 @@ export const ResetPasswordPage: React.FC = () => {
           Remember your password?{' '}
           <Link
             to="/login"
-            className="font-semibold text-emerald-600 hover:text-emerald-700 hover:underline"
+            className="font-semibold text-emerald-600 dark:text-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline"
           >
             Sign in
           </Link>
@@ -112,7 +112,7 @@ export const ResetPasswordPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="hover:text-slate-600 focus:outline-none"
+                  className="hover:text-foreground focus:outline-none"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -121,17 +121,17 @@ export const ResetPasswordPage: React.FC = () => {
               {...register('password')}
             />
             {/* Visual Password requirements check */}
-            <div className="mt-2 text-xs space-y-1 text-slate-500">
-              <div className={`flex items-center gap-1.5 ${hasMinLength ? 'text-emerald-600 font-medium' : ''}`}>
-                <CheckCircle className={`h-3.5 w-3.5 ${hasMinLength ? 'text-emerald-600' : 'text-slate-300'}`} />
+            <div className="mt-2 text-xs space-y-1 text-muted-foreground">
+              <div className={`flex items-center gap-1.5 ${hasMinLength ? 'text-emerald-600 dark:text-emerald-300 font-medium' : ''}`}>
+                <CheckCircle className={`h-3.5 w-3.5 ${hasMinLength ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground/50'}`} />
                 At least 8 characters
               </div>
-              <div className={`flex items-center gap-1.5 ${hasUpperCase ? 'text-emerald-600 font-medium' : ''}`}>
-                <CheckCircle className={`h-3.5 w-3.5 ${hasUpperCase ? 'text-emerald-600' : 'text-slate-300'}`} />
+              <div className={`flex items-center gap-1.5 ${hasUpperCase ? 'text-emerald-600 dark:text-emerald-300 font-medium' : ''}`}>
+                <CheckCircle className={`h-3.5 w-3.5 ${hasUpperCase ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground/50'}`} />
                 At least one uppercase letter (A-Z)
               </div>
-              <div className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-medium' : ''}`}>
-                <CheckCircle className={`h-3.5 w-3.5 ${hasNumber ? 'text-emerald-600' : 'text-slate-300'}`} />
+              <div className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 dark:text-emerald-300 font-medium' : ''}`}>
+                <CheckCircle className={`h-3.5 w-3.5 ${hasNumber ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground/50'}`} />
                 At least one number (0-9)
               </div>
             </div>
@@ -152,7 +152,7 @@ export const ResetPasswordPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                  className="hover:text-slate-600 focus:outline-none"
+                  className="hover:text-foreground focus:outline-none"
                 >
                   {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>

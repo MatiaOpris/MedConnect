@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UserRole, ConsultationType, DayOfWeek } from '../enums/index';
+import { UserRole, ConsultationType, DayOfWeek, DoctorApprovalStatus } from '../enums/index';
 
 const emailSchema = z
   .string()
@@ -335,3 +335,101 @@ export const updateDoctorProfileSchema = z
   });
 
 export type UpdateDoctorProfileInput = z.infer<typeof updateDoctorProfileSchema>;
+
+// Breaks and leave (#98). Times are local, same rules as the weekly schedule.
+export const breakInputSchema = z
+  .object({
+    dayOfWeek: z.nativeEnum(DayOfWeek, { errorMap: () => ({ message: 'Invalid day of the week' }) }),
+    startTime: timeField,
+    endTime: timeField,
+  })
+  .strict()
+  .refine((b) => !TIME_REGEX.test(b.startTime) || !TIME_REGEX.test(b.endTime) || toMinutes(b.endTime) > toMinutes(b.startTime), {
+    path: ['endTime'],
+    message: 'The end time must be after the start time',
+  });
+
+export type BreakInput = z.infer<typeof breakInputSchema>;
+
+export const updateBreakSchema = z
+  .object({
+    dayOfWeek: z.nativeEnum(DayOfWeek, { errorMap: () => ({ message: 'Invalid day of the week' }) }),
+    startTime: timeField,
+    endTime: timeField,
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: 'Send at least one field to update' });
+
+export type UpdateBreakInput = z.infer<typeof updateBreakSchema>;
+
+const calendarDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must look like YYYY-MM-DD')
+  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), 'Invalid date');
+
+const leaveReason = z.string().trim().max(200, 'The reason can have at most 200 characters').nullable().optional();
+
+export const leaveInputSchema = z
+  .object({
+    startDate: calendarDate,
+    endDate: calendarDate,
+    reason: leaveReason,
+  })
+  .strict()
+  .refine((l) => l.endDate >= l.startDate, { path: ['endDate'], message: 'The end date cannot be before the start date' });
+
+export type LeaveInput = z.infer<typeof leaveInputSchema>;
+
+export const updateLeaveSchema = z
+  .object({
+    startDate: calendarDate,
+    endDate: calendarDate,
+    reason: leaveReason,
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: 'Send at least one field to update' });
+
+export type UpdateLeaveInput = z.infer<typeof updateLeaveSchema>;
+
+// The admin can approve or suspend a doctor, but not send the account back to PENDING
+export const updateDoctorStatusSchema = z.object({
+  status: z.enum([DoctorApprovalStatus.APPROVED, DoctorApprovalStatus.SUSPENDED], {
+    errorMap: () => ({ message: 'Status must be APPROVED or SUSPENDED' }),
+  }),
+});
+
+export type UpdateDoctorStatusInput = z.infer<typeof updateDoctorStatusSchema>;
+
+const specialtyNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'The name must have at least 2 characters')
+  .max(80, 'The name can have at most 80 characters');
+const specialtyDescriptionSchema = z
+  .string()
+  .trim()
+  .max(300, 'The description can have at most 300 characters')
+  .nullable()
+  .optional();
+
+export const createSpecialtySchema = z.object({
+  name: specialtyNameSchema,
+  description: specialtyDescriptionSchema,
+});
+
+export type CreateSpecialtyInput = z.infer<typeof createSpecialtySchema>;
+
+export const updateSpecialtySchema = z
+  .object({
+    name: specialtyNameSchema,
+    description: specialtyDescriptionSchema,
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Send at least one field to update',
+  });
+
+export type UpdateSpecialtyInput = z.infer<typeof updateSpecialtySchema>;

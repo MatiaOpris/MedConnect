@@ -1,14 +1,12 @@
 import type {
   LoginFormData,
   RegisterFormData,
-  DoctorRegisterFormData,
+  RegisterDoctorFormData,
   ForgotPasswordFormData,
   ResetPasswordFormData,
 } from '../schemas/authSchemas'
 import type { AuthResponse, ApiMessageResponse, User, UserRole } from '../types/auth'
 import { fetchApi } from '@/services/api'
-import { UserRole as SharedUserRole } from '@medconnect/shared'
-import type { SpecialtyItem } from '../../doctors/doctorProfileApi'
 
 const API_BASE = '/api'
 
@@ -49,20 +47,15 @@ export const authApi = {
     return normalizeSession(response)
   },
 
-  async registerDoctor(data: DoctorRegisterFormData): Promise<AuthResponse> {
-    const { firstName, lastName, email, password, gdprConsent, clinicName, city, experienceYears, consultationFee, specialtyIds } = data
-    const response = await fetchApi<AuthApiResponse>('/auth/register/doctor', {
+  // The account is created with the status PENDING, an admin has to approve it.
+  // That is why the page does not sign the doctor in after this call.
+  async registerDoctor(data: RegisterDoctorFormData): Promise<void> {
+    const { confirmPassword: _confirmPassword, ...fields } = data
+    await fetchApi('/auth/register/doctor', {
       method: 'POST',
-      body: JSON.stringify({
-        firstName, lastName, email, password, gdprConsent, clinicName, city,
-        experienceYears, consultationFee, specialtyIds, role: SharedUserRole.DOCTOR,
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fields, role: 'DOCTOR' }),
     })
-    return normalizeSession(response)
-  },
-
-  getRegistrationSpecialties(): Promise<SpecialtyItem[]> {
-    return fetchApi('/specialties')
   },
 
   logout(): Promise<ApiMessageResponse> {

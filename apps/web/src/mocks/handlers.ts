@@ -6,7 +6,6 @@ import {
   DayOfWeek,
   registerPatientSchema,
   registerDoctorSchema,
-  type RegisterDoctorInput,
   updateProfileSchema,
   updateWeeklyScheduleSchema,
   type WeeklyScheduleSlot,
@@ -23,9 +22,6 @@ interface MockUserRecord {
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
   weeklySchedule?: WeeklyScheduleSlot[]
-  doctorProfile?: Pick<RegisterDoctorInput, 'clinicName' | 'city' | 'experienceYears' | 'consultationFee' | 'specialtyIds'> & {
-    approvalStatus: 'PENDING'
-  }
 }
 
 const DEFAULT_USERS: MockUserRecord[] = [
@@ -287,7 +283,7 @@ function mockAppointments(): MockAppointmentRecord[] {
       consultationNote: {
         diagnosis: 'Control de rutină',
         recommendations: 'Revino la control la data stabilită împreună cu medicul.',
-        aiSummary: null,
+        aiSummary: 'Consultația a fost un control de rutină. Revino la data stabilită împreună cu medicul.',
       },
     },
   ]
@@ -298,9 +294,7 @@ export const handlers = [
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
-    return HttpResponse.json(user.doctorProfile ?? {
-      approvalStatus: user.id === 'user-doctor-1' ? 'APPROVED' : 'PENDING',
-    })
+    return HttpResponse.json({ approvalStatus: 'APPROVED' })
   }),
 
   http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
@@ -348,13 +342,16 @@ export const handlers = [
     return HttpResponse.json({ message: 'Videoconsultația reală necesită conectarea la API și Daily.' }, { status: 503 })
   }),
 
-  ...(['confirm', 'reject'] as const).map((action) => http.patch(`/api/appointments/:id/${action}`, async ({ params, request }) => {
+  ...(['confirm', 'reject', 'doctor-cancel', 'doctor-reschedule'] as const).map((action) => http.patch(`/api/appointments/:id/${action}`, async ({ params, request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
-    const body = await request.json() as { reason?: unknown }
+    const body = await request.json() as { reason?: unknown; startTime?: unknown }
     if (body.reason !== undefined && typeof body.reason !== 'string') {
       return HttpResponse.json({ message: 'Motivul trebuie să fie un text.' }, { status: 400 })
+    }
+    if (action === 'doctor-reschedule' && (typeof body.startTime !== 'string' || Number.isNaN(Date.parse(body.startTime)))) {
+      return HttpResponse.json({ message: 'Data programării este invalidă.' }, { status: 400 })
     }
     await delay(150)
     const appointment = activeAppointments.find(({ id }) => id === params.id)
@@ -363,11 +360,27 @@ export const handlers = [
     if (user.id !== 'user-doctor-1' || !appointment.id.startsWith('demo-')) {
       return HttpResponse.json({ message: 'Nu poți modifica programarea altui medic.' }, { status: 403 })
     }
-    if (appointment.status !== AppointmentStatus.PENDING) {
+    if (action === 'confirm' || action === 'reject') {
+      if (appointment.status !== AppointmentStatus.PENDING) {
+        return HttpResponse.json({ message: 'Programarea nu mai este în așteptare.' }, { status: 409 })
+      }
+    } else if (appointment.status !== AppointmentStatus.CONFIRMED) {
       return HttpResponse.json({ message: 'Programarea nu mai este în așteptare.' }, { status: 409 })
     }
-    appointment.status = action === 'confirm' ? AppointmentStatus.CONFIRMED : AppointmentStatus.REJECTED
-    if (action === 'reject') appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Refuzat de medic'
+    if (action === 'confirm') appointment.status = AppointmentStatus.CONFIRMED
+    if (action === 'reject') {
+      appointment.status = AppointmentStatus.REJECTED
+      appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Refuzat de medic'
+    }
+    if (action === 'doctor-cancel') {
+      appointment.status = AppointmentStatus.CANCELLED
+      appointment.cancellationReason = (body.reason as string | undefined)?.trim() || 'Anulată de medic'
+    }
+    if (action === 'doctor-reschedule') {
+      const duration = Date.parse(appointment.endTime) - Date.parse(appointment.startTime)
+      appointment.startTime = body.startTime as string
+      appointment.endTime = new Date(Date.parse(appointment.startTime) + duration).toISOString()
+    }
     return HttpResponse.json(appointment)
   })),
 
@@ -613,27 +626,28 @@ export const handlers = [
     )
   }),
 
+  // Doctor registration. The account waits for the admin, so the mock does not create a user that can sign in.
   http.post('/api/auth/register/doctor', async ({ request }) => {
     await delay(200)
     const result = registerDoctorSchema.safeParse(await request.json())
+
     if (!result.success) {
       return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
     }
-    const { firstName, lastName, email, password, gdprConsent, clinicName, city, experienceYears, consultationFee, specialtyIds } = result.data
-    if (getMockUsers().some((user) => user.email.toLowerCase() === email) || email === 'existing@medconnect.org') {
-      return HttpResponse.json({ message: 'An account with this email address already exists in the system.' }, { status: 409 })
+
+    const normalizedEmail = result.data.email.trim().toLowerCase()
+    const alreadyExists = getMockUsers().some((u) => u.email.toLowerCase() === normalizedEmail)
+    if (alreadyExists || normalizedEmail === 'existing@medconnect.org') {
+      return HttpResponse.json(
+        { message: 'An account with this email address already exists in the system.' },
+        { status: 409 }
+      )
     }
-    const newUser: MockUserRecord = {
-      id: `user-${crypto.randomUUID()}`, firstName, lastName, email, password, gdprConsent,
-      name: `${firstName} ${lastName}`, role: 'doctor',
-      doctorProfile: { clinicName, city, experienceYears, consultationFee, specialtyIds, approvalStatus: 'PENDING' },
-    }
-    saveMockUser(newUser)
-    return HttpResponse.json({
-      user: { id: newUser.id, firstName, lastName, email, role: 'DOCTOR' },
-      token: `mock-jwt-token-${newUser.id}-${Date.now()}`,
-      message: 'Cererea de înregistrare a medicului a fost trimisă spre aprobare către administrator.',
-    }, { status: 201 })
+
+    return HttpResponse.json(
+      { user: { id: `pending-${crypto.randomUUID()}`, email: result.data.email.trim(), role: 'doctor' }, token: 'pending-approval' },
+      { status: 201 }
+    )
   }),
 
   http.post('/api/auth/logout', () => HttpResponse.json({ message: 'Signed out.' })),

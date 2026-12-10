@@ -84,9 +84,20 @@ describe('DailyVideoProvider', () => {
     }
   });
 
-  it('fails fast when Daily credentials are missing', () => {
+  it('does not block API startup when Daily credentials are missing, but rejects video calls with 503', async () => {
     delete process.env.DAILY_API_KEY;
+    delete process.env.DAILY_DOMAIN;
 
-    expect(() => new DailyVideoProvider()).toThrow('Configurați DAILY_API_KEY și DAILY_DOMAIN');
+    let unconfigured: DailyVideoProvider | undefined;
+    expect(() => {
+      unconfigured = new DailyVideoProvider();
+    }).not.toThrow();
+
+    const error = await unconfigured!.createRoom().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+    expect((error as HttpException).message).toContain('setați DAILY_API_KEY și DAILY_DOMAIN');
+    await expect(unconfigured!.getRoom('mc-room')).rejects.toMatchObject({ status: HttpStatus.SERVICE_UNAVAILABLE });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

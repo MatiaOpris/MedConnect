@@ -45,6 +45,7 @@ async function main() {
       lastName: 'MedConnect',
       role: Role.ADMIN,
       gdprConsent: true,
+      gdprConsentAt: new Date(),
     },
   });
 
@@ -60,6 +61,7 @@ async function main() {
       phoneNumber: '+40721000111',
       role: Role.PATIENT,
       gdprConsent: true,
+      gdprConsentAt: new Date(),
       medicalRecord: {
         create: {
           allergies: ['Penicilină', 'Polen'],

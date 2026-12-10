@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Mail, Lock, Eye, EyeOff, CheckCircle } from 'lucide-react'
-import { registerSchema, doctorRegisterSchema, type RegistrationFormData } from '../schemas/authSchemas'
+import { registerSchema, registerDoctorSchema, type RegisterFormData, type RegisterDoctorFormData } from '../schemas/authSchemas'
 import { authApi } from '../api/authApi'
 import { useAuth } from '../context/AuthContext'
 import { AuthCard } from '../../../components/ui/AuthCard'
@@ -14,19 +14,23 @@ import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/Alert'
 import { CheckboxField } from '@/components/ui/checkbox-field'
 import { ErrorMessage } from '@/components/ui/error-message'
+import { fetchApi } from '@/services/api'
+import type { SpecialtyItem } from '../../doctors/doctorProfileApi'
+
+type RegistrationFormData = RegisterFormData & Partial<RegisterDoctorFormData>
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { login } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
   const [isSuccess, setIsSuccess] = useState(false)
-  const [accountType, setAccountType] = useState<'patient' | 'doctor'>('patient')
-  const doctor = accountType === 'doctor'
+  const doctor = pathname === '/register/doctor'
   const specialties = useQuery({
     queryKey: ['registration-specialties'],
-    queryFn: authApi.getRegistrationSpecialties,
+    queryFn: () => fetchApi<SpecialtyItem[]>('/specialties'),
     enabled: doctor,
     retry: false,
   })
@@ -44,7 +48,7 @@ export const RegisterPage: React.FC = () => {
     clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<RegistrationFormData>({
-    resolver: zodResolver(doctor ? doctorRegisterSchema : registerSchema),
+    resolver: zodResolver(doctor ? registerDoctorSchema : registerSchema),
     defaultValues: {
       firstName: '',
       lastName: '',
@@ -67,11 +71,13 @@ export const RegisterPage: React.FC = () => {
   const onSubmit = async (data: RegistrationFormData) => {
     try {
       setApiError(null)
-      const res = doctor
-        ? await authApi.registerDoctor(doctorRegisterSchema.parse(data))
-        : await authApi.register(data)
+      if (doctor) {
+        await authApi.registerDoctor(registerDoctorSchema.parse(data))
+      } else {
+        const session = await authApi.register(data)
+        login(session)
+      }
       setIsSuccess(true)
-      login(res)
     } catch (err: unknown) {
       if (err instanceof Error) {
         setApiError(err.message)
@@ -84,14 +90,14 @@ export const RegisterPage: React.FC = () => {
   if (isSuccess) {
     return (
       <AuthCard title={doctor ? 'Cerere de înregistrare trimisă' : 'Account created successfully!'}>
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted-foreground">
           {doctor
             ? 'Contul tău de medic a fost creat și este în așteptarea aprobării administratorului.'
             : 'Your account has been created. Redirecting to your dashboard...'}
         </p>
         {doctor && (
-          <Link to="/dashboard" className="mt-4 inline-block font-semibold text-emerald-600 underline underline-offset-2 hover:text-emerald-700">
-            Panou medic
+          <Link to="/login" className="mt-4 inline-block font-semibold text-primary underline underline-offset-2 hover:text-primary/80">
+            Autentificare
           </Link>
         )}
       </AuthCard>
@@ -107,7 +113,7 @@ export const RegisterPage: React.FC = () => {
           Already have an account?{' '}
           <Link
             to="/login"
-            className="font-semibold text-emerald-600 hover:text-emerald-700 hover:underline"
+            className="font-semibold text-primary hover:underline"
           >
             Sign in
           </Link>
@@ -116,11 +122,11 @@ export const RegisterPage: React.FC = () => {
     >
       <div role="group" aria-label="Tipul contului" className="mb-4 grid grid-cols-2 gap-2">
         <Button type="button" variant={doctor ? 'outline' : 'default'} aria-pressed={!doctor}
-          disabled={isSubmitting || isSuccess}
-          onClick={() => { setAccountType('patient'); clearErrors(); setApiError(null) }}>Pacient</Button>
+          disabled={isSubmitting}
+          onClick={() => { navigate('/register'); clearErrors(); setApiError(null) }}>Pacient</Button>
         <Button type="button" variant={doctor ? 'default' : 'outline'} aria-pressed={doctor}
-          disabled={isSubmitting || isSuccess}
-          onClick={() => { setAccountType('doctor'); clearErrors(); setApiError(null) }}>Medic</Button>
+          disabled={isSubmitting}
+          onClick={() => { navigate('/register/doctor'); clearErrors(); setApiError(null) }}>Medic</Button>
       </div>
       {doctor && (
         <p className="mb-4 rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
@@ -136,7 +142,7 @@ export const RegisterPage: React.FC = () => {
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        <fieldset disabled={isSubmitting || isSuccess} className="min-w-0 space-y-4">
+        <fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="firstName" required>First name</Label>
@@ -177,7 +183,7 @@ export const RegisterPage: React.FC = () => {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="hover:text-slate-600 focus:outline-none"
+                className="hover:text-foreground focus:outline-none"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -186,17 +192,17 @@ export const RegisterPage: React.FC = () => {
             {...register('password')}
           />
           {/* Visual Password requirements check */}
-          <div className="mt-2 text-xs space-y-1 text-slate-500">
-            <div className={`flex items-center gap-1.5 ${hasMinLength ? 'text-emerald-600 font-medium' : ''}`}>
-              <CheckCircle className={`h-3.5 w-3.5 ${hasMinLength ? 'text-emerald-600' : 'text-slate-300'}`} />
+          <div className="mt-2 text-xs space-y-1 text-muted-foreground">
+            <div className={`flex items-center gap-1.5 ${hasMinLength ? 'text-emerald-600 dark:text-emerald-300 font-medium' : ''}`}>
+              <CheckCircle className={`h-3.5 w-3.5 ${hasMinLength ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground/50'}`} />
               At least 8 characters
             </div>
-            <div className={`flex items-center gap-1.5 ${hasUpperCase ? 'text-emerald-600 font-medium' : ''}`}>
-              <CheckCircle className={`h-3.5 w-3.5 ${hasUpperCase ? 'text-emerald-600' : 'text-slate-300'}`} />
+            <div className={`flex items-center gap-1.5 ${hasUpperCase ? 'text-emerald-600 dark:text-emerald-300 font-medium' : ''}`}>
+              <CheckCircle className={`h-3.5 w-3.5 ${hasUpperCase ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground/50'}`} />
               At least one uppercase letter (A-Z)
             </div>
-            <div className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 font-medium' : ''}`}>
-              <CheckCircle className={`h-3.5 w-3.5 ${hasNumber ? 'text-emerald-600' : 'text-slate-300'}`} />
+            <div className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-600 dark:text-emerald-300 font-medium' : ''}`}>
+              <CheckCircle className={`h-3.5 w-3.5 ${hasNumber ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground/50'}`} />
               At least one number (0-9)
             </div>
           </div>
@@ -217,7 +223,7 @@ export const RegisterPage: React.FC = () => {
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                className="hover:text-slate-600 focus:outline-none"
+                className="hover:text-foreground focus:outline-none"
               >
                 {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -281,7 +287,7 @@ export const RegisterPage: React.FC = () => {
           type="submit"
           className="w-full mt-2"
           isLoading={isSubmitting}
-          disabled={isSuccess || (doctor && (specialties.isPending || specialties.isError || !specialties.data?.length))}
+          disabled={doctor && (specialties.isPending || specialties.isError || !specialties.data?.length)}
         >
           {isSubmitting ? 'Creating account...' : doctor ? 'Înregistrează-te ca medic' : 'Create account'}
         </Button>

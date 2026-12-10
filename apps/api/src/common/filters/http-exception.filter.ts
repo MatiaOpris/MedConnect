@@ -37,6 +37,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else if (err.code === 'P2002') {
         status = HttpStatus.CONFLICT;
         message = 'O înregistrare cu aceste date unice există deja în sistem.';
+      } else if (err.code === 'P2025') {
+        // Prisma: înregistrarea vizată (update/delete/findUniqueOrThrow) nu există
+        status = HttpStatus.NOT_FOUND;
+        message = 'Înregistrarea nu a fost găsită.';
+      } else if (err.code === 'P2003') {
+        // Prisma: cheie străină invalidă (ex. medic/pacient inexistent)
+        status = HttpStatus.BAD_REQUEST;
+        message = 'Datele trimise fac referire la o înregistrare inexistentă.';
       } else {
         this.logger.error('Unhandled Database / System Exception:', exception);
       }

@@ -123,7 +123,7 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleUpdateDoctorStatus = async (doctorId: string, newStatus: 'APPROVED' | 'REJECTED') => {
+  const handleUpdateDoctorStatus = async (doctorId: string, newStatus: 'APPROVED' | 'SUSPENDED') => {
     try {
       setActionError(null);
       await fetchApi(`/admin/doctors/${doctorId}/status`, {
@@ -398,7 +398,7 @@ export const DashboardPage: React.FC = () => {
                           <Button
                             variant="destructive"
                             size="sm"
-                            onClick={() => handleUpdateDoctorStatus(doc.id, 'REJECTED')}
+                            onClick={() => handleUpdateDoctorStatus(doc.id, 'SUSPENDED')}
                             className="gap-1.5"
                           >
                             <XCircle className="h-4 w-4" /> Respinge
