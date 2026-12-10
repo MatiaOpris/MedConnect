@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { resetMockAppointments } from '@/mocks/handlers';
 import { AuthProvider } from '../auth/context/AuthContext';
 import { AppointmentsPage } from './AppointmentsPage';
 import { videoAvailability } from './appointmentVideo';
+import { getPatientAppointments, type AppointmentItem } from './appointmentApi';
 
 vi.mock('@/components/video/VideoCall', () => ({ VideoCall: () => null }));
 
@@ -25,18 +26,97 @@ function renderPage(role = 'patient') {
     },
   });
 
-  return render(
+  return { ...render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/appointments']}>
         <AuthProvider><AppointmentsPage /></AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
-  );
+  ), queryClient };
+}
+
+async function historyAppointment(overrides: Partial<AppointmentItem> = {}): Promise<AppointmentItem> {
+  const [base] = await getPatientAppointments('mock-jwt-token-user-patient-1-1');
+  return { ...base, id: 'history-1', status: 'COMPLETED', startTime: '2020-01-02T08:00:00Z', endTime: '2020-01-02T08:30:00Z', ...overrides };
 }
 
 describe('AppointmentsPage', () => {
   beforeEach(() => {
     resetMockAppointments();
+  });
+  it('shows multiline recommendations in the right history card without rendering private notes or HTML', async () => {
+    const recommendations = 'Revino la control.\n\nPăstrează documentele consultației.\n<script>privat()</script>';
+    const first = await historyAppointment({ consultationNote: {
+      diagnosis: 'Control cardiologic', recommendations,
+      ...{ clinicalNotes: 'Notițe private ale medicului' },
+    } });
+    const second = await historyAppointment({ id: 'history-2', consultationNote: { recommendations: 'Recomandări pentru a doua consultație.' } });
+    const future = await historyAppointment({ id: 'future', status: 'CONFIRMED', startTime: '2099-01-01T10:00:00Z', endTime: '2099-01-01T10:30:00Z', consultationNote: { recommendations: 'Recomandări din afara istoricului.' } });
+    server.use(http.get('/api/appointments/my-patient', () => HttpResponse.json([first, second, future])));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await screen.findByText('Dr. Andrei Popescu');
+    expect(screen.queryByRole('region', { name: 'Recomandări medicale' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    const reports = screen.getAllByRole('region', { name: 'Recomandări medicale' });
+    expect(reports).toHaveLength(2);
+    const firstReport = reports.find((report) => report.textContent?.includes('Control cardiologic'))!;
+    expect(within(firstReport).getByText(/Revino la control/).textContent).toBe(recommendations);
+    expect(firstReport.closest('article, [role="article"]')).not.toHaveTextContent('Recomandări pentru a doua consultație.');
+    expect(screen.queryByText('Recomandări din afara istoricului.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Notițe private ale medicului')).not.toBeInTheDocument();
+    expect(container.querySelector('script')).toBeNull();
+  });
+
+  it.each([null, { recommendations: '  \n  ' }])('explains missing recommendations on completed consultations: %s', async (consultationNote) => {
+    const completed = await historyAppointment({ consultationNote });
+    const cancelled = await historyAppointment({ id: 'cancelled', status: 'CANCELLED', consultationNote: null });
+    server.use(http.get('/api/appointments/my-patient', () => HttpResponse.json([completed, cancelled])));
+    renderPage();
+    await screen.findByText('Nu ai nicio programare viitoare');
+    await userEvent.setup().click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    expect(screen.getAllByRole('region', { name: 'Recomandări medicale' })).toHaveLength(1);
+    expect(screen.getByText('Medicul nu a adăugat încă recomandări pentru această consultație.')).toBeInTheDocument();
+    expect(screen.queryByText('Diagnostic')).not.toBeInTheDocument();
+  });
+
+  it('fetches newly saved recommendations when entering history', async () => {
+    let completed = await historyAppointment({ consultationNote: null });
+    const get = vi.fn(() => HttpResponse.json([completed]));
+    server.use(http.get('/api/appointments/my-patient', get));
+    renderPage();
+    await screen.findByText('Nu ai nicio programare viitoare');
+    completed = { ...completed, consultationNote: { recommendations: 'Recomandări salvate după încărcarea listei.' } };
+    await userEvent.setup().click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    expect(await screen.findByText('Recomandări salvate după încărcarea listei.')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: /istoric & anulate/i })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('updates recommendations while history remains open', async () => {
+    let completed = await historyAppointment({ consultationNote: { recommendations: 'Recomandarea inițială.' } });
+    server.use(http.get('/api/appointments/my-patient', () => HttpResponse.json([completed])));
+    const { queryClient } = renderPage();
+    await screen.findByText('Nu ai nicio programare viitoare');
+    await userEvent.setup().click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    await screen.findByText('Recomandarea inițială.');
+    completed = { ...completed, consultationNote: { recommendations: 'Recomandarea actualizată.' } };
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ['patient-appointments'] }); });
+    expect(await screen.findByText('Recomandarea actualizată.')).toBeInTheDocument();
+    expect(screen.queryByText('Recomandarea inițială.')).not.toBeInTheDocument();
+  });
+
+  it('keeps already-loaded recommendations readable if refreshing history fails', async () => {
+    const completed = await historyAppointment({ consultationNote: { recommendations: 'Recomandări deja încărcate.' } });
+    let calls = 0;
+    server.use(http.get('/api/appointments/my-patient', () => ++calls === 1
+      ? HttpResponse.json([completed]) : HttpResponse.json({}, { status: 503 })));
+    renderPage();
+    await screen.findByText('Nu ai nicio programare viitoare');
+    await userEvent.setup().click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    await screen.findByRole('alert');
+    expect(screen.getByText('Recomandări deja încărcate.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reîncearcă' })).toBeEnabled();
   });
   it('renders patient appointments list with tabs and appointment cards', async () => {
     renderPage();

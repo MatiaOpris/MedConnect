@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { AppointmentStatus, ConsultationType } from '@medconnect/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
@@ -100,17 +101,17 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
         <Button variant="outline" disabled={!status && !date} onClick={() => { setStatus(''); setDate(''); }}>Resetează filtrele</Button>
         <p className="w-full text-sm text-muted-foreground">Datele și orele sunt afișate în fusul Europe/Bucharest.</p>
       </section>
-      {feedback?.type === 'success' && <p role="status" className="text-sm font-medium text-primary">{feedback.message}</p>}
-      {feedback?.type === 'error' && <ErrorMessage>{feedback.message}</ErrorMessage>}
+      {feedback?.type === 'success' && <p role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm font-medium text-primary">{feedback.message}</p>}
+      {feedback?.type === 'error' && <ErrorMessage className="rounded-lg border border-error/30 bg-error/5 p-4">{feedback.message}</ErrorMessage>}
       {query.isError && (
         <Card><CardContent className="space-y-3 p-5">
           <ErrorMessage>Agenda nu a putut fi actualizată. Încearcă să încarci din nou programările.</ErrorMessage>
           <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching || change.isPending}>Încearcă din nou</Button>
         </CardContent></Card>
       )}
-      {query.isPending ? <p role="status">Se încarcă programările…</p>
+      {query.isPending ? <Card className="p-5 sm:p-6"><p role="status">Se încarcă programările…</p></Card>
         : query.data && appointments.length === 0 ? (
-          <Card><CardContent className="p-5">{query.data.length === 0 ? 'Nu ai programări.' : 'Nu există programări pentru filtrele selectate.'}</CardContent></Card>
+          <Card className="border-dashed"><CardContent className="p-5 text-sm text-muted-foreground sm:p-6">{query.data.length === 0 ? 'Nu ai programări.' : 'Nu există programări pentru filtrele selectate.'}</CardContent></Card>
         ) : query.data && (
           <ul className="space-y-4" aria-label="Programări din agendă">
             {appointments.map((appointment) => {
@@ -120,10 +121,10 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
               return (
                 <li key={appointment.id}>
                   <Card aria-label={`Programare pentru ${patientName}`}>
-                    <CardContent className="space-y-3 p-5 sm:p-6">
+                    <CardContent className="space-y-4 p-5 sm:p-6">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <h2 className="text-xl font-semibold">{patientName}</h2>
-                        <Badge variant="secondary">{statusLabels[appointment.status]}</Badge>
+                        <h2 className="min-w-0 break-words text-lg font-semibold [overflow-wrap:anywhere]">{patientName}</h2>
+                        <StatusBadge status={appointment.status} />
                       </div>
                       <p className="text-sm text-muted-foreground">
                         {appointment.specialty.name} · {appointment.type === ConsultationType.ONLINE ? 'Online' : 'La cabinet'} ·{' '}
@@ -141,15 +142,15 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
                             }}>
                               <label htmlFor={`reject-${appointment.id}`} className="block text-sm font-medium">Motivul refuzului (opțional)</label>
                               <Input id={`reject-${appointment.id}`} value={reason} onChange={(event) => setReason(event.target.value)} disabled={change.isPending} autoFocus />
-                              <div className="flex flex-wrap gap-2">
-                                <Button type="submit" variant="destructive" disabled={change.isPending} isLoading={busy}>Confirmă refuzul</Button>
-                                <Button variant="outline" disabled={change.isPending} onClick={() => { setRejectId(null); setReason(''); }}>Renunță</Button>
+                              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                                <Button className="min-h-11 w-full sm:w-auto" type="submit" variant="destructive" disabled={change.isPending} isLoading={busy}>Confirmă refuzul</Button>
+                                <Button className="min-h-11 w-full sm:w-auto" variant="outline" disabled={change.isPending} onClick={() => { setRejectId(null); setReason(''); }}>Renunță</Button>
                               </div>
                             </form>
                           ) : (
-                            <div className="flex flex-wrap gap-2">
-                              <Button disabled={change.isPending} isLoading={busy} onClick={() => change.mutate({ id: appointment.id, action: 'confirm', reason: '', patientName })}>Confirmă</Button>
-                              <Button variant="outline" disabled={change.isPending} onClick={() => { setRejectId(appointment.id); setReason(''); setFeedback(null); }}>Refuză</Button>
+                            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                              <Button className="min-h-11 w-full sm:w-auto" disabled={change.isPending} isLoading={busy} onClick={() => change.mutate({ id: appointment.id, action: 'confirm', reason: '', patientName })}>Confirmă</Button>
+                              <Button className="min-h-11 w-full text-error sm:w-auto" variant="outline" disabled={change.isPending} onClick={() => { setRejectId(appointment.id); setReason(''); setFeedback(null); }}>Refuză</Button>
                             </div>
                           )}
                         </div>
@@ -175,11 +176,8 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
 export function DoctorSchedulePage() {
   const { user, token } = useAuth();
   return (
-    <div className="space-y-5 pb-24 pt-8 sm:pt-10">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Agenda programărilor</h1>
-        <p className="text-muted-foreground">Filtrează programările, confirmă sau refuză cererile și intră în consultațiile online confirmate.</p>
-      </header>
+    <div className="mx-auto max-w-5xl space-y-6 pb-24 pt-8 sm:pt-10">
+      <PageHeader title="Agenda programărilor" description="Filtrează programările, confirmă sau refuză cererile și intră în consultațiile online confirmate." />
       {!user ? <Button asChild><Link to="/login">Autentificare</Link></Button>
         : user.role !== 'doctor' ? <p>Această pagină este disponibilă pentru conturile de medic.</p>
         : <DoctorAgenda key={user.id} userId={user.id} token={token} />}

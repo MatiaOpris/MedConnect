@@ -56,7 +56,7 @@ function NoteForm({ appointmentId, note, token, onSaved, onEdit }: {
         })}
       </fieldset>
       <ErrorMessage>{failure}</ErrorMessage>
-      <Button type="submit" isLoading={isSubmitting}>{isSubmitting ? 'Se salvează…' : 'Salvează notițele'}</Button>
+      <Button className="min-h-11 w-full sm:w-auto" type="submit" isLoading={isSubmitting}>{isSubmitting ? 'Se salvează…' : 'Salvează notițele'}</Button>
     </form>
   );
 }
@@ -87,7 +87,7 @@ export function ConsultationNotes({ appointment, token, userId, now, onSaved, on
   const panelId = `consultation-notes-${appointment.id}`;
   return (
     <section className="space-y-4 border-t border-border pt-3" aria-label="Notițe consultație">
-      <Button variant="outline" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+      <Button className="min-h-11 w-full sm:w-auto" variant="outline" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
         {open ? 'Ascunde notițele' : 'Notițe consultație'}
       </Button>
       <div id={panelId} hidden={!open}>

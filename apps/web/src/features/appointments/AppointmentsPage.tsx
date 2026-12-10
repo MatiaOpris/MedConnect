@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Plus,
   AlertTriangle,
-  FileText,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -28,6 +27,8 @@ import { AppointmentCalendar } from './components/AppointmentCalendar';
 import { splitAppointments } from './patientAppointments';
 import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock } from './appointmentVideo';
+import { ConsultationRecommendations } from './ConsultationRecommendations';
+import { StatusBadge } from '@/components/common/StatusBadge';
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
@@ -54,7 +55,9 @@ export function AppointmentsPage() {
     queryFn: () => getPatientAppointments(token),
     enabled: patient,
     gcTime: 0,
-    refetchInterval: activeTab === 'upcoming' ? 30_000 : false,
+    // Recommendations can be added by the doctor while the patient is reading history.
+    refetchInterval: 30_000,
+    staleTime: 0,
     retry: false,
   });
 
@@ -77,12 +80,13 @@ export function AppointmentsPage() {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
+      timeZone: 'Europe/Bucharest',
     });
   };
 
   const formatTime = (startIso: string, endIso: string) => {
-    const start = new Date(startIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
-    const end = new Date(endIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
+    const start = new Date(startIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
+    const end = new Date(endIso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
     return `${start} - ${end}`;
   };
 
@@ -118,9 +122,10 @@ export function AppointmentsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-border gap-4">
+      <div className="flex flex-wrap border-b border-border gap-4">
         <button
           type="button"
+          aria-pressed={activeTab === 'upcoming'}
           onClick={() => setActiveTab('upcoming')}
           className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 ${
             activeTab === 'upcoming'
@@ -137,7 +142,8 @@ export function AppointmentsPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('past')}
+          onClick={() => { setActiveTab('past'); void refetch(); }}
+          aria-pressed={activeTab === 'past'}
           className={`pb-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 ${
             activeTab === 'past'
               ? 'border-primary text-primary'
@@ -167,7 +173,7 @@ export function AppointmentsPage() {
 
       {/* Error state */}
       {isError && (
-        <Card className="border-red-200 bg-red-50/50 p-6 space-y-3">
+        <Card className="border-error/30 bg-error/5 p-6 space-y-3">
           <ErrorMessage>Nu am putut prelua programările. Verificați conexiunea la rețea.</ErrorMessage>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             Reîncearcă
@@ -207,13 +213,11 @@ export function AppointmentsPage() {
       )}
 
       {/* Appointment Cards List */}
-      {!isLoading && !isError && currentList.length > 0 && (
+      {!isLoading && currentList.length > 0 && (
         <div className="space-y-4" role="feed" aria-label="Lista programărilor">
           {currentList.map((app) => {
             const isOnline = app.type === 'ONLINE';
-            const isConfirmed = app.status === 'CONFIRMED';
             const isCancelled = app.status === 'CANCELLED';
-            const isPending = app.status === 'PENDING';
 
             return (
               <Card
@@ -225,9 +229,9 @@ export function AppointmentsPage() {
                 <CardContent className="p-5 sm:p-6 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     {/* Doctor and specialty */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-bold text-foreground">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="break-words text-lg font-bold text-foreground [overflow-wrap:anywhere]">
                           Dr. {app.doctor?.user?.firstName} {app.doctor?.user?.lastName}
                         </h3>
                         <Badge variant="secondary" className="text-xs">
@@ -250,8 +254,8 @@ export function AppointmentsPage() {
                         <span className="inline-flex items-center gap-1">
                           {isOnline ? (
                             <>
-                              <Video className="h-4 w-4 text-emerald-600" />
-                              <span className="text-emerald-700 font-medium">Videoconsultație Online</span>
+                              <Video className="h-4 w-4 text-primary" />
+                              <span className="text-primary font-medium">Videoconsultație Online</span>
                             </>
                           ) : (
                             <>
@@ -267,47 +271,20 @@ export function AppointmentsPage() {
 
                     {/* Status Badge */}
                     <div className="shrink-0 flex items-center sm:flex-col sm:items-end gap-2">
-                      {isConfirmed && (
-                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300">
-                          Confirmată
-                        </Badge>
-                      )}
-                      {isPending && (
-                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300">
-                          În așteptare
-                        </Badge>
-                      )}
-                      {isCancelled && (
-                        <Badge variant="outline" className="bg-red-50 text-red-800 border-red-300">
-                          Anulată
-                        </Badge>
-                      )}
-                      {app.status === 'COMPLETED' && (
-                        <Badge className="bg-blue-100 text-blue-800 border-blue-300">
-                          Finalizată
-                        </Badge>
-                      )}
-                      {app.status === 'REJECTED' && <Badge variant="outline">Refuzată</Badge>}
+                      <StatusBadge status={app.status} />
                     </div>
                   </div>
 
                   {/* Cancellation Reason if present */}
                   {isCancelled && app.cancellationReason && (
-                    <div className="text-xs text-red-600 bg-red-50/60 p-2.5 rounded border border-red-200">
+                    <div className="break-words text-xs text-error bg-error/5 p-2.5 rounded border border-error/30">
                       <strong>Motiv anulare:</strong> {app.cancellationReason}
                     </div>
                   )}
 
                   {/* Consultation Notes if present */}
-                  {activeTab === 'past' && app.consultationNote?.recommendations && (
-                    <div className="text-sm bg-muted/40 p-3 rounded-lg border space-y-1">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs uppercase tracking-wider">
-                        <FileText className="h-3.5 w-3.5 text-primary" />
-                        Recomandări medicale:
-                      </div>
-                      <p className="text-foreground text-sm">{app.consultationNote.recommendations}</p>
-                    </div>
-                  )}
+                  {activeTab === 'past' && (app.status === 'COMPLETED' || app.consultationNote?.recommendations?.trim()) &&
+                    <ConsultationRecommendations note={app.consultationNote} />}
 
                   {/* Actions for upcoming appointments */}
                   {activeTab === 'upcoming' && (
