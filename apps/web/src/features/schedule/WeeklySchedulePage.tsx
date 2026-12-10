@@ -11,6 +11,7 @@ import { ErrorMessage } from '@/components/ui/error-message';
 import { Input } from '@/components/ui/text-input';
 import { useAuth } from '../auth/context/AuthContext';
 import { scheduleApi } from './scheduleApi';
+import { TimeOffPanel } from './TimeOffPanel';
 
 const days = [
   { value: DayOfWeek.MONDAY, label: 'Luni' },
@@ -136,7 +137,7 @@ export function WeeklySchedulePage() {
         <h1 className="text-2xl font-semibold">Program de lucru</h1>
         <p className="text-sm text-muted-foreground">Setează zilele și orele în care poți primi consultații.</p>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-8">
         {!user && <p><Link to="/login" className="text-primary underline">Autentifică-te</Link> cu un cont de medic pentru a edita programul.</p>}
         {user && !isDoctor && <ErrorMessage>Programul de lucru poate fi editat doar de medici.</ErrorMessage>}
         {isDoctor && schedule.isPending && <p role="status">Se încarcă programul…</p>}
@@ -146,7 +147,8 @@ export function WeeklySchedulePage() {
             <Button variant="outline" disabled={schedule.isFetching} onClick={() => void schedule.refetch()}>Reîncearcă</Button>
           </div>
         )}
-        {isDoctor && schedule.isSuccess && <ScheduleForm key={user.id} slots={schedule.data} token={token} />}
+        {isDoctor && schedule.isSuccess && <ScheduleForm key={`work-${user.id}`} slots={schedule.data} token={token} />}
+        {isDoctor && <TimeOffPanel key={`time-off-${user.id}`} userId={user.id} token={token} />}
       </CardContent>
     </Card>
   );

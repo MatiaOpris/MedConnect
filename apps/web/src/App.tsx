@@ -25,6 +25,8 @@ import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoleViewPage } from './features/dashboard/RoleViewPage';
 import { WeeklySchedulePage } from './features/schedule/WeeklySchedulePage';
+import { RequireAdmin } from './features/admin/RequireAdmin';
+import { AdminDoctorsPage } from './features/admin/AdminDoctorsPage';
 
 function HomePage() {
   return (
@@ -101,18 +103,6 @@ function HomePage() {
   );
 }
 
-function PlaceholderPage({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
-      <h2 className="text-3xl font-bold text-foreground">{title}</h2>
-      <p className="text-muted-foreground">{description}</p>
-      <Link to="/">
-        <Button variant="outline">Înapoi la pagina principală</Button>
-      </Link>
-    </div>
-  );
-}
-
 export function App() {
   return (
     <AuthProvider>
@@ -179,51 +169,46 @@ export function App() {
             />
 
             {/* Admin routes */}
-            <Route
-              path="/admin/users"
-              element={
-                <RoleViewPage
-                  title="User Management"
-                  subtitle="Manage accounts and permissions for doctors, staff, and patients"
-                  role="admin"
-                  actionLabel="Add New User"
-                />
-              }
-            />
-            <Route
-              path="/admin/departments"
-              element={
-                <RoleViewPage
-                  title="Clinics & Departments"
-                  subtitle="Manage hospital wards, clinic branches, and medical facilities"
-                  role="admin"
-                />
-              }
-            />
-            <Route
-              path="/admin/analytics"
-              element={
-                <RoleViewPage
-                  title="System Analytics"
-                  subtitle="Platform telemetry, patient throughput, and system health"
-                  role="admin"
-                />
-              }
-            />
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<AdminDoctorsPage />} />
+              <Route
+                path="/admin/users"
+                element={
+                  <RoleViewPage
+                    title="User Management"
+                    subtitle="Manage accounts and permissions for doctors, staff, and patients"
+                    role="admin"
+                    actionLabel="Add New User"
+                  />
+                }
+              />
+              <Route
+                path="/admin/departments"
+                element={
+                  <RoleViewPage
+                    title="Clinics & Departments"
+                    subtitle="Manage hospital wards, clinic branches, and medical facilities"
+                    role="admin"
+                  />
+                }
+              />
+              <Route
+                path="/admin/analytics"
+                element={
+                  <RoleViewPage
+                    title="System Analytics"
+                    subtitle="Platform telemetry, patient throughput, and system health"
+                    role="admin"
+                  />
+                }
+              />
 
+              <Route path="/admin/*" element={<AdminDoctorsPage />} />
+            </Route>
             {/* Other modules */}
             <Route path="/doctors/:id" element={<DoctorProfilePage />} />
             <Route path="/search" element={<DoctorSearchPage />} />
             <Route path="/ai-triage" element={<AiTriagePage />} />
-            <Route
-              path="/admin"
-              element={
-                <PlaceholderPage
-                  title="Panou Administrator"
-                  description="Aprobare/suspendare medici și gestionare specialități conform Issue #10 & #15."
-                />
-              }
-            />
           </Route>
         </Routes>
       </BrowserRouter>
