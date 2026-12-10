@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { DayOfWeek, updateWeeklyScheduleSchema, type UpdateWeeklyScheduleInput, type WeeklyScheduleSlot } from '@medconnect/shared';
+import { updateWeeklyScheduleSchema, type UpdateWeeklyScheduleInput, type WeeklyScheduleSlot } from '@medconnect/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -11,16 +11,8 @@ import { ErrorMessage } from '@/components/ui/error-message';
 import { Input } from '@/components/ui/text-input';
 import { useAuth } from '../auth/context/AuthContext';
 import { scheduleApi } from './scheduleApi';
-
-const days = [
-  { value: DayOfWeek.MONDAY, label: 'Luni' },
-  { value: DayOfWeek.TUESDAY, label: 'Marți' },
-  { value: DayOfWeek.WEDNESDAY, label: 'Miercuri' },
-  { value: DayOfWeek.THURSDAY, label: 'Joi' },
-  { value: DayOfWeek.FRIDAY, label: 'Vineri' },
-  { value: DayOfWeek.SATURDAY, label: 'Sâmbătă' },
-  { value: DayOfWeek.SUNDAY, label: 'Duminică' },
-];
+import { scheduleDays as days } from './scheduleExceptions';
+import { ScheduleExceptionsPanel } from './ScheduleExceptionsPanel';
 
 function formValues(slots: WeeklyScheduleSlot[]): UpdateWeeklyScheduleInput {
   return { slots: slots.map(({ dayOfWeek, startTime, endTime }) => ({ dayOfWeek, startTime, endTime })) };
@@ -136,7 +128,7 @@ export function WeeklySchedulePage() {
         <h1 className="text-2xl font-semibold">Program de lucru</h1>
         <p className="text-sm text-muted-foreground">Setează zilele și orele în care poți primi consultații.</p>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-8">
         {!user && <p><Link to="/login" className="text-primary underline">Autentifică-te</Link> cu un cont de medic pentru a edita programul.</p>}
         {user && !isDoctor && <ErrorMessage>Programul de lucru poate fi editat doar de medici.</ErrorMessage>}
         {isDoctor && schedule.isPending && <p role="status">Se încarcă programul…</p>}
@@ -146,7 +138,8 @@ export function WeeklySchedulePage() {
             <Button variant="outline" disabled={schedule.isFetching} onClick={() => void schedule.refetch()}>Reîncearcă</Button>
           </div>
         )}
-        {isDoctor && schedule.isSuccess && <ScheduleForm key={user.id} slots={schedule.data} token={token} />}
+        {isDoctor && schedule.isSuccess && <ScheduleForm key={`work-${user.id}`} slots={schedule.data} token={token} />}
+        {isDoctor && <ScheduleExceptionsPanel key={`exceptions-${user.id}`} userId={user.id} token={token} />}
       </CardContent>
     </Card>
   );

@@ -1,4 +1,5 @@
 import { http, HttpResponse, delay } from 'msw'
+import { scheduleExceptionSchema, hasScheduleExceptionOverlap, type ScheduleException } from '../features/schedule/scheduleExceptions'
 import {
   AppointmentStatus,
   ConsultationType,
@@ -21,6 +22,7 @@ interface MockUserRecord {
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
   weeklySchedule?: WeeklyScheduleSlot[]
+  scheduleExceptions?: ScheduleException[]
 }
 
 const DEFAULT_USERS: MockUserRecord[] = [
@@ -72,10 +74,12 @@ function saveMockUser(user: MockUserRecord) {
     else users[index] = user
     if (typeof window !== 'undefined') {
       localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(users))
+      return true
     }
   } catch {
     // fallback
   }
+  return false
 }
 
 function getSignedInMockUser(request: Request) {
@@ -314,6 +318,40 @@ function mockAppointments(): MockAppointmentRecord[] {
 }
 
 export const handlers = [
+  http.get('/api/doctors/me/schedule-exceptions', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    return HttpResponse.json(user.scheduleExceptions ?? [])
+  }),
+  http.post('/api/doctors/me/schedule-exceptions', async ({ request }) => {
+    const body = await request.json().catch(() => null)
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    const result = scheduleExceptionSchema.safeParse(body)
+    if (!result.success) return HttpResponse.json({ message: result.error.issues.map((issue) => issue.message).join(' ') }, { status: 400 })
+    const items = user.scheduleExceptions ?? []
+    if (hasScheduleExceptionOverlap(result.data, items)) {
+      return HttpResponse.json({ message: 'Intervalul se suprapune cu un interval existent.' }, { status: 409 })
+    }
+    const saved = { ...result.data, id: crypto.randomUUID() }
+    if (!saveMockUser({ ...user, scheduleExceptions: [...items, saved] })) {
+      return HttpResponse.json({ message: 'Intervalul nu a putut fi salvat în acest browser.' }, { status: 503 })
+    }
+    return HttpResponse.json(saved, { status: 201 })
+  }),
+  http.delete('/api/doctors/me/schedule-exceptions/:id', ({ request, params }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    const items = user.scheduleExceptions ?? []
+    if (!items.some(({ id }) => id === params.id)) return HttpResponse.json({ message: 'Intervalul nu a fost găsit.' }, { status: 404 })
+    if (!saveMockUser({ ...user, scheduleExceptions: items.filter(({ id }) => id !== params.id) })) {
+      return HttpResponse.json({ message: 'Intervalul nu a putut fi șters din acest browser.' }, { status: 503 })
+    }
+    return HttpResponse.json({ id: params.id })
+  }),
   http.post('/api/appointments/:id/notes', async ({ params, request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
