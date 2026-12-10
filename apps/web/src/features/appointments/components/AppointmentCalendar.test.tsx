@@ -38,6 +38,7 @@ vi.mock('@stripe/react-stripe-js', () => ({
 }));
 vi.mock('../appointmentApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../appointmentApi')>()),
+  getDoctorAvailability: vi.fn().mockRejectedValue(new Error('Availability API unavailable in this test')),
   createPaymentSetupIntent: vi.fn().mockResolvedValue({ setupIntentId: 'seti_test_1', clientSecret: 'seti_secret_test', publishableKey: 'pk_test_fake' }),
   createAppointment: vi.fn().mockResolvedValue({ id: 'appointment-test', startTime: '2030-01-01T09:00:00.000Z' }),
 }));
