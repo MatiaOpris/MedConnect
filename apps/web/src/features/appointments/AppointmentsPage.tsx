@@ -378,9 +378,9 @@ export function AppointmentsPage() {
                         <section aria-label="Rezumat pe înțelesul tău (AI)" className="space-y-1.5 rounded-lg border bg-secondary p-3 text-sm text-secondary-foreground">
                           <h4 className="font-semibold">Rezumat pe înțelesul tău (AI)</h4>
                           <p className="whitespace-pre-wrap break-words">{app.consultationNote.aiSummary}</p>
-                          <p className="border-t border-border/60 pt-1.5 text-xs text-muted-foreground">
+                          <small role="note" className="block border-t border-border/60 pt-1.5 text-xs text-muted-foreground">
                             {AI_DISCLAIMER}
-                          </p>
+                          </small>
                         </section>
                       )}
                     </div>
