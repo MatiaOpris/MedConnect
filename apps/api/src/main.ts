@@ -18,7 +18,7 @@ async function bootstrap() {
     throw new Error('JWT_SECRET trebuie setat când NODE_ENV=production.');
   }
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   // În spatele proxy-ului platformei de hosting (TLS se termină acolo): IP-ul și protocolul corecte
   if (isProduction) {
@@ -65,6 +65,7 @@ async function bootstrap() {
     .addTag('Specialități')
     .addTag('Medici')
     .addTag('Programări')
+    .addTag('Payments')
     .addTag('Admin')
     .addTag('Inteligență Artificială')
     .addCookieAuth(AUTH_COOKIE_NAME)

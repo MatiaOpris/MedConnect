@@ -73,7 +73,7 @@ export function Header() {
 
           {isAuthenticated && (
             <>
-              <NavLink to="/dashboard" className={navLinkClass}>
+              <NavLink to={role === 'admin' ? '/admin' : '/dashboard'} className={navLinkClass}>
                 <LayoutDashboard className="h-4 w-4" />
                 <span>{dashboardLabel}</span>
               </NavLink>

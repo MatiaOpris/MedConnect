@@ -1,14 +1,13 @@
 openapi: 3.0.3
 info:
-  title: MedConnect API - demo flow contract
-  version: 0.1.0
+  title: MedConnect API
+  version: 1.0.0
   description: |
-    Contract for the demo flow, so the frontend can work on a mock server while the backend is still being built.
-    It only covers: register/login, doctor search, free slots, booking, doctor confirm/reject, notes with recommendations and the patient history.
+    Complete OpenAPI 3.0 specification for the MedConnect REST API (Auth, Users & GDPR, Specialties, Doctors,
+    Availability & Breaks/Leaves, Appointments, Video consultations, AI Triage & Consultation Summaries, Admin).
 
-    Routes marked with `x-status: planned` are not in the backend yet.
-    The real source of truth is the Swagger from the backend (`/api/docs-json`), so update this file if the routes change.
-    Auth is done with the httpOnly cookie `medconnect_auth_token`. All routes start with `/api`.
+    The NestJS backend also serves live Swagger UI at `/api/docs` and raw OpenAPI JSON at `/api/docs-json`.
+    Authentication uses the httpOnly cookie `medconnect_auth_token` (or `Authorization: Bearer <token>`). All routes start with `/api`.
 
     Mock server: `npm run mock:api` (port 4010).
 servers:
@@ -17,17 +16,33 @@ servers:
   - url: http://localhost:4000
     description: Local backend
 tags:
+  - name: Health
   - name: Auth
   - name: Users
   - name: Specialties
   - name: Doctors
   - name: Appointments
+  - name: Video
   - name: AI
-  - name: Users
   - name: Admin
 security:
   - cookieAuth: []
 paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Service health check
+      security: []
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  timestamp: { type: string, format: date-time }
   /api/auth/register/patient:
     post:
       tags: [Auth]
@@ -44,6 +59,24 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/auth/register/doctor:
+    post:
+      tags: [Auth]
+      summary: Register doctor (created with PENDING approval status)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterDoctor' }
+      responses:
+        '201':
+          description: Doctor account created (pending admin approval)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/auth/login:
     post:
@@ -306,6 +339,86 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me:
+    get:
+      tags: [Doctors]
+      summary: Get authenticated doctor's own profile
+      responses:
+        '200':
+          description: Doctor profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Doctors]
+      summary: Update authenticated doctor's own profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clinicName: { type: string }
+                city: { type: string }
+                experienceYears: { type: integer, minimum: 0, maximum: 60 }
+                bio: { type: string, nullable: true, maxLength: 2000 }
+      responses:
+        '200':
+          description: Updated doctor profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/doctors/me/specialties:
+    get:
+      tags: [Doctors]
+      summary: List authenticated doctor's assigned specialties
+      responses:
+        '200':
+          description: Assigned specialties
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Specialty' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Doctors]
+      summary: Assign a specialty to the authenticated doctor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [specialtyId]
+              properties:
+                specialtyId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Specialty linked
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/doctors/me/specialties/{specialtyId}:
+    delete:
+      tags: [Doctors]
+      summary: Remove a specialty from the authenticated doctor
+      parameters:
+        - name: specialtyId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Specialty unlinked
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/doctors/me/weekly-schedule:
     get:
       tags: [Doctors]
@@ -681,6 +794,75 @@ paths:
               schema: { $ref: '#/components/schemas/Appointment' }
         '409': { $ref: '#/components/responses/Conflict' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/payments/setup-intent:
+    post:
+      tags: [Payments]
+      summary: Create a Stripe test SetupIntent for an online appointment
+      description: Requires patient authentication. Setup does not charge. Returns the Stripe client secret and test publishable key.
+      responses:
+        '201':
+          description: Stripe test SetupIntent created; never a charge
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [setupIntentId, clientSecret, publishableKey]
+                properties:
+                  setupIntentId: { type: string, pattern: '^seti_' }
+                  clientSecret: { type: string }
+                  publishableKey: { type: string, pattern: '^pk_test_' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/payments/stripe-webhook:
+    post:
+      tags: [Payments]
+      summary: Stripe signed test webhook
+      description: Public to Stripe; raw body signature is verified and event IDs are deduplicated.
+      security: []
+      parameters:
+        - { name: stripe-signature, in: header, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Event accepted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/appointments/{id}/payment-retry:
+    post:
+      tags: [Payments]
+      summary: Retry payment for an already-approved appointment (patient)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '201': { description: Payment retried or client secret returned for required authentication }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/appointments/{id}/payment-method:
+    post:
+      tags: [Payments]
+      summary: Replace saved test payment method for an approved appointment
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [setupIntentId]
+              properties:
+                setupIntentId: { type: string, pattern: '^seti_' }
+      responses:
+        '201': { description: Verified test payment method updated }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/appointments/{id}/clinic-paid:
+    patch:
+      tags: [Payments]
+      summary: Record clinic payment as the assigned doctor
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: Clinic payment recorded with doctor and timestamp }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/appointments/my-patient:
     get:
       tags: [Appointments]
@@ -728,6 +910,16 @@ paths:
               schema: { $ref: '#/components/schemas/Appointment' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/appointments/{id}/doctor-cancel:
+    patch:
+      tags: [Appointments]
+      summary: Cancel an appointment as its doctor; paid online appointments receive full refunds
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: Appointment cancelled; refund state is tracked separately }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/appointments/{id}/reschedule:
     patch:
@@ -889,6 +1081,63 @@ paths:
         '204': { description: Note deleted }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/appointments/{id}/video-token:
+    post:
+      tags: [Video]
+      summary: Generate Daily.co video room token for an appointment participant (doctor or patient)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '201':
+          description: Video room join token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoTokenResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: Video provider not configured
+  /api/appointments/{id}/patient-record:
+    get:
+      tags: [Appointments]
+      summary: Patient medical record for the doctor of the appointment
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Patient medical record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MedicalRecordView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/ai/triage:
+    post:
+      tags: [AI]
+      summary: AI symptom triage returning a DB-validated specialty suggestion (patient)
+      description: |
+        Requires an authenticated PATIENT session (doctor and admin receive 403).
+        Personal identifying information (CNP, email, phone, IBAN, URLs, explicit names) is stripped
+        automatically before any external LLM call or logging. The suggested specialty is strictly validated
+        against the `specialties` table in PostgreSQL; if `AI_API_KEY` is missing or the LLM fails/hallucinates,
+        a deterministic DB-validated heuristic fallback is returned. Always includes `AI_DISCLAIMER`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiTriageInput' }
+      responses:
+        '201':
+          description: Specialty suggestion with reasoning and medical disclaimer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiTriageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/ai/summarize:
     post:
       tags: [AI]
@@ -921,6 +1170,33 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/users/profile:
+    get:
+      tags: [Users]
+      summary: Get authenticated user's contact profile
+      responses:
+        '200':
+          description: Contact profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Users]
+      summary: Update authenticated user's contact profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileInput' }
+      responses:
+        '200':
+          description: Updated contact profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/users/medical-record:
     get:
       tags: [Users]
@@ -955,6 +1231,25 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MedicalRecordView' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/dashboard/stats:
+    get:
+      tags: [Admin]
+      summary: Platform dashboard statistics (admin)
+      responses:
+        '200':
+          description: Aggregate counts of users, doctors, pending approvals, and appointments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalUsers: { type: integer }
+                  totalDoctors: { type: integer }
+                  approvedDoctors: { type: integer }
+                  pendingDoctors: { type: integer }
+                  appointmentsToday: { type: integer }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/admin/pending-doctors:
@@ -1079,6 +1374,7 @@ components:
     DoctorApprovalStatus: { type: string, enum: [PENDING, APPROVED, SUSPENDED] }
     ConsultationType: { type: string, enum: [IN_PERSON, ONLINE] }
     AppointmentStatus: { type: string, enum: [PENDING, CONFIRMED, REJECTED, CANCELLED, COMPLETED] }
+    PaymentStatus: { type: string, enum: [METHOD_REQUIRED, AWAITING_APPROVAL, PAYMENT_DUE_AT_CLINIC, PROCESSING, REQUIRES_ACTION, PAID, PAYMENT_FAILED, REFUND_PENDING, REFUNDED, REFUND_FAILED, NOT_CHARGED] }
     User:
       type: object
       required: [id, email, firstName, lastName, role]
@@ -1276,6 +1572,7 @@ components:
         specialtyId: { type: string, format: uuid }
         type: { $ref: '#/components/schemas/ConsultationType' }
         startTime: { type: string, format: date-time, description: Start time (UTC) }
+        setupIntentId: { type: string, pattern: '^seti_', description: Required for online requests; verify only, never a browser amount }
     Appointment:
       type: object
       required: [id, doctorId, patientId, status, type, startTime, endTime]
@@ -1289,6 +1586,11 @@ components:
         startTime: { type: string, format: date-time, example: '2026-11-16T08:00:00.000Z' }
         endTime: { type: string, format: date-time, example: '2026-11-16T08:20:00.000Z' }
         price: { type: number, example: 180 }
+        currency: { type: string, example: ron }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        stripePaymentIntentId: { type: string, nullable: true, description: Provider reference for the test Dashboard }
+        paymentCardBrand: { type: string, nullable: true }
+        paymentCardLast4: { type: string, nullable: true, example: '4242' }
         videoRoomUrl: { type: string, nullable: true, example: 'https://meet.jit.si/medconnect-3f2b8c1e-1731225600000' }
         cancellationReason: { type: string, nullable: true }
         consultationNote: { $ref: '#/components/schemas/PatientConsultationNote' }
@@ -1305,6 +1607,79 @@ components:
           minLength: 1
           maxLength: 2000
           description: Optional AI summary, possibly edited by the doctor. Missing or null saves null.
+    AiTriageInput:
+      type: object
+      required: [symptomsDescription]
+      properties:
+        symptomsDescription:
+          type: string
+          minLength: 10
+          example: Am palpitații frecvente și dureri ușoare în piept la efort de două zile.
+        patientAge:
+          type: integer
+          minimum: 1
+          example: 38
+        durationDays:
+          type: integer
+          minimum: 1
+          example: 2
+    AiTriageResponse:
+      type: object
+      required: [suggestedSpecialty, reasoning, disclaimer]
+      properties:
+        suggestedSpecialty:
+          type: object
+          required: [name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string, example: Cardiologie }
+        reasoning:
+          type: string
+          example: Pe baza simptomelor descrise, vă recomandăm o primă evaluare la specialitatea Cardiologie.
+        disclaimer:
+          type: string
+          example: Sugestie orientativă, nu diagnostic medical. Acest răspuns este generat de un model AI și nu înlocuiește consultul unui medic calificat sau o prescripție medicală. În caz de urgență, sunați la 112.
+    RegisterDoctor:
+      type: object
+      required: [email, password, firstName, lastName, gdprConsent, role, clinicName, city, experienceYears, consultationFee, specialtyIds]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        firstName: { type: string, minLength: 2 }
+        lastName: { type: string, minLength: 2 }
+        phoneNumber: { type: string }
+        gdprConsent: { type: boolean }
+        role: { type: string, enum: [DOCTOR] }
+        clinicName: { type: string, minLength: 2 }
+        city: { type: string, minLength: 2 }
+        experienceYears: { type: integer, minimum: 0 }
+        consultationFee: { type: number, minimum: 0 }
+        specialtyIds:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+    UserProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        firstName: { type: string }
+        lastName: { type: string }
+        phoneNumber: { type: string, nullable: true }
+    UpdateProfileInput:
+      type: object
+      additionalProperties: false
+      properties:
+        firstName: { type: string, minLength: 2, maxLength: 100 }
+        lastName: { type: string, minLength: 2, maxLength: 100 }
+        phoneNumber: { type: string, nullable: true, maxLength: 30 }
+    VideoTokenResponse:
+      type: object
+      required: [roomName, roomUrl, token]
+      properties:
+        roomName: { type: string }
+        roomUrl: { type: string, format: uri }
+        token: { type: string }
     AiSummarizeInput:
       type: object
       additionalProperties: false

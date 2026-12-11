@@ -11,6 +11,15 @@ import { AppointmentsPage } from './AppointmentsPage';
 import { videoAvailability } from './appointmentVideo';
 
 vi.mock('@/components/video/VideoCall', () => ({ VideoCall: () => null }));
+vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn().mockResolvedValue({ confirmCardPayment: vi.fn().mockResolvedValue({}) }) }));
+vi.mock('@stripe/react-stripe-js', () => ({
+  CardNumberElement: () => <div aria-label="test card number field" />,
+  CardExpiryElement: () => <div aria-label="test card expiry field" />,
+  CardCvcElement: () => <div aria-label="test card security code field" />,
+  Elements: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useStripe: () => ({ confirmCardSetup: vi.fn().mockResolvedValue({ setupIntent: { id: 'seti_test_replacement' } }) }),
+  useElements: () => ({ getElement: () => ({}) }),
+}));
 
 function renderPage(role = 'patient') {
   const id = `user-${role}-1`;
@@ -123,6 +132,41 @@ describe('AppointmentsPage', () => {
     expect(await screen.findByText('Dr. Andrei Popescu')).toBeInTheDocument();
   });
 
+  it('shows a failed test payment and lets the patient retry the approved appointment', async () => {
+    const now = Date.now();
+    const paidAttempt = {
+      id: 'payment-failed-appointment', patientId: 'user-patient-1', doctorId: 'doctor-profile-1', specialtyId: 'specialty-1',
+      type: 'ONLINE', status: 'PENDING', paymentStatus: 'PAYMENT_FAILED', price: 180, currency: 'ron',
+      startTime: new Date(now + 86_400_000).toISOString(), endTime: new Date(now + 87_600_000).toISOString(),
+      doctorApprovedAt: new Date(now).toISOString(), createdAt: new Date(now).toISOString(),
+      doctor: { id: 'doctor-profile-1', user: { firstName: 'Mara', lastName: 'Ionescu' }, clinicName: 'CardioMed', city: 'București', consultationTypes: [], specialties: [] },
+      specialty: { id: 'specialty-1', name: 'Cardiologie' },
+    };
+    const refundPending = { ...paidAttempt, id: 'refund-pending-appointment', status: 'CANCELLED', paymentStatus: 'REFUND_PENDING', cancellationReason: 'Anulată de medic' };
+    let retried = false;
+    let replacedMethod = false;
+    server.use(
+      http.get('/api/appointments/my-patient', () => HttpResponse.json([paidAttempt, refundPending])),
+      http.post('/api/payments/setup-intent', () => HttpResponse.json({ setupIntentId: 'seti_test_replacement', clientSecret: 'seti_secret', publishableKey: 'pk_test_fake' })),
+      http.post('/api/appointments/payment-failed-appointment/payment-method', () => { replacedMethod = true; return HttpResponse.json(paidAttempt); }),
+      http.post('/api/appointments/payment-failed-appointment/payment-retry', () => {
+        retried = true;
+        return HttpResponse.json({ ...paidAttempt, paymentStatus: 'PROCESSING' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText(/plata nu a reușit/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reîncearcă plata' }));
+    await waitFor(() => expect(retried).toBe(true));
+    await user.click(screen.getByRole('button', { name: /istoric & anulate/i }));
+    expect(await screen.findByText(/Rambursare în curs/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /programări viitoare/i }));
+    await user.click(screen.getByRole('button', { name: 'Actualizează cardul' }));
+    await user.click(await screen.findByRole('button', { name: 'Salvează cardul' }));
+    await waitFor(() => { expect(replacedMethod).toBe(true); expect(retried).toBe(true); });
+  });
+
   it('shows diagnosis, recommendations and the saved AI summary only in past appointment cards', async () => {
     const note = {
       diagnosis: 'Dermatită',
@@ -146,6 +190,9 @@ describe('AppointmentsPage', () => {
     expect(within(screen.getByRole('region', { name: 'Recomandări medicale' })).getByText(note.recommendations)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).toHaveTextContent(
       'Ai o iritație a pielii. Urmează tratamentul recomandat.',
+    );
+    expect(screen.getByRole('region', { name: 'Rezumat pe înțelesul tău (AI)' })).toHaveTextContent(
+      /Sugestie orientativă, nu diagnostic/i,
     );
   });
 
@@ -180,7 +227,7 @@ describe('AppointmentsPage', () => {
 
   it('only allows video entry for an eligible appointment in its time slot', () => {
     const appointment = {
-      id: 'a1', status: 'CONFIRMED', type: 'ONLINE',
+      id: 'a1', status: 'CONFIRMED', type: 'ONLINE', paymentStatus: 'PAID',
       startTime: '2026-11-18T08:00:00Z', endTime: '2026-11-18T08:20:00Z',
       videoRoomUrl: 'https://medconnect.daily.co/medconnect-room-1',
     } as const;
