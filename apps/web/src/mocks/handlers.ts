@@ -6,7 +6,6 @@ import type { DoctorBreak, DoctorLeave } from '../features/schedule/timeOffApi'
 import type { SpecialtyItem } from '../features/doctors/doctorProfileApi'
 import {
   AI_DISCLAIMER,
-  aiSummarizeSchema,
   aiTriageSchema,
   AppointmentStatus,
   ConsultationType,
@@ -882,44 +881,5 @@ export const handlers = [
       },
       { status: 201 },
     )
-  }),
-
-  // AI Consultation Summary (Issue #51, #179, #180)
-  http.post('/api/ai/summarize', async ({ request }) => {
-    await delay(150)
-    const user = getMockCookieSessionUser(request)
-    if (!user) {
-      return HttpResponse.json({ message: 'Autentificarea este necesară.' }, { status: 401 })
-    }
-    if (user.role !== 'doctor' && user.role !== 'patient') {
-      return HttpResponse.json({ message: 'Acces interzis.' }, { status: 403 })
-    }
-
-    const parsed = aiSummarizeSchema.safeParse(await request.json())
-    if (!parsed.success) {
-      return HttpResponse.json(
-        { message: parsed.error.issues.map((issue) => issue.message) },
-        { status: 400 },
-      )
-    }
-
-    const { appointmentId, diagnosis, recommendations } = parsed.data
-    const isDraft = diagnosis !== undefined && recommendations !== undefined
-    if (isDraft && user.role !== 'doctor') {
-      return HttpResponse.json(
-        { message: 'Doar medicul programării poate previzualiza un rezumat dintr-un draft.' },
-        { status: 403 },
-      )
-    }
-
-    const resolvedDiagnosis = diagnosis ?? 'control de rutină'
-    const resolvedRecommendations = recommendations ?? 'urmați indicațiile medicului și reveniți la control'
-
-    return HttpResponse.json({
-      appointmentId,
-      summary: `Pe scurt: Medicul a identificat ${resolvedDiagnosis}. Recomandările principale sunt: ${resolvedRecommendations}.`,
-      disclaimer: AI_DISCLAIMER,
-      persisted: !isDraft,
-    })
   }),
 ]
