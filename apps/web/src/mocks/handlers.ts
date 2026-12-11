@@ -1,5 +1,6 @@
 import { http, HttpResponse, delay } from 'msw'
 import { sortDoctorsByName } from '../features/doctors/doctorProfileApi'
+import type { OwnDoctorProfile } from '../features/profile/doctorAccountApi'
 import { createTimeOffHandlers } from './timeOffHandlers'
 import { createConsultationNoteHandlers, patientAppointment } from './consultationNoteHandlers'
 import type { DoctorBreak, DoctorLeave } from '../features/schedule/timeOffApi'
@@ -14,6 +15,9 @@ import {
   registerDoctorSchema,
   updateProfileSchema,
   updateWeeklyScheduleSchema,
+  updateDoctorProfileSchema,
+  consultationTypeInputSchema,
+  updateConsultationTypeSchema,
   createSpecialtySchema,
   updateSpecialtySchema,
   type WeeklyScheduleSlot,
@@ -30,6 +34,7 @@ interface MockUserRecord {
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
   weeklySchedule?: WeeklyScheduleSlot[]
+  doctorProfile?: OwnDoctorProfile
   breaks?: DoctorBreak[]
   leaves?: DoctorLeave[]
 }
@@ -345,6 +350,24 @@ const DEFAULT_SPECIALTIES: SpecialtyItem[] = [
   { id: 'spec-4', name: 'Pediatrie', description: 'Sănătate copii' },
 ]
 
+function getMockDoctorContext(request: Request) {
+  const user = getSignedInMockUser(request)
+  if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+  if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+  const base = MOCK_DOCTORS[0]
+  const profile: OwnDoctorProfile = user.doctorProfile ? { ...user.doctorProfile, user: contactProfile(user) } : {
+    ...base,
+    approvalStatus: 'APPROVED',
+    user: contactProfile(user),
+    consultationTypes: base.consultationTypes.map((consultation) => ({
+      ...consultation,
+      type: consultation.type === 'ONLINE' ? ConsultationType.ONLINE : ConsultationType.IN_PERSON,
+      id: `${user.id}-${consultation.type}`,
+    })),
+  }
+  return { user, profile }
+}
+
 function getMockSpecialties(): SpecialtyItem[] {
   try {
     const stored = localStorage.getItem(SPECIALTIES_STORAGE_KEY)
@@ -372,10 +395,75 @@ export const handlers = [
   ...createTimeOffHandlers(getSignedInMockUser, saveMockUser),
   ...createConsultationNoteHandlers(getSignedInMockUser, () => activeAppointments),
   http.get('/api/doctors/me', ({ request }) => {
-    const user = getSignedInMockUser(request)
-    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
-    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
-    return HttpResponse.json({ approvalStatus: 'APPROVED' })
+    const context = getMockDoctorContext(request)
+    if (context instanceof HttpResponse) return context
+    return HttpResponse.json(context.profile)
+  }),
+
+  http.patch('/api/doctors/me', async ({ request }) => {
+    const context = getMockDoctorContext(request)
+    if (context instanceof HttpResponse) return context
+    const result = updateDoctorProfileSchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    const profile = { ...context.profile, ...result.data }
+    saveMockUser({ ...context.user, doctorProfile: profile })
+    return HttpResponse.json(profile)
+  }),
+
+  http.post('/api/doctors/me/specialties', async ({ request }) => {
+    const context = getMockDoctorContext(request)
+    if (context instanceof HttpResponse) return context
+    const body = await request.json() as { specialtyId?: string }
+    const specialty = getMockSpecialties().find(({ id }) => id === body.specialtyId)
+    if (!specialty) return HttpResponse.json({ message: 'Specialitatea nu există.' }, { status: 404 })
+    if (context.profile.specialties.some((item) => item.specialty.id === specialty.id)) {
+      return HttpResponse.json({ message: 'Ai deja această specialitate.' }, { status: 409 })
+    }
+    const specialties = [...context.profile.specialties, { specialty }]
+    saveMockUser({ ...context.user, doctorProfile: { ...context.profile, specialties } })
+    return HttpResponse.json(specialties.map(({ specialty }) => specialty))
+  }),
+
+  http.delete('/api/doctors/me/specialties/:id', ({ request, params }) => {
+    const context = getMockDoctorContext(request)
+    if (context instanceof HttpResponse) return context
+    const current = context.profile.specialties
+    if (!current.some(({ specialty }) => specialty.id === params.id)) {
+      return HttpResponse.json({ message: 'Specialitatea nu există în profil.' }, { status: 404 })
+    }
+    if (current.length <= 1) return HttpResponse.json({ message: 'Trebuie să păstrezi cel puțin o specialitate.' }, { status: 400 })
+    const specialties = current.filter(({ specialty }) => specialty.id !== params.id)
+    saveMockUser({ ...context.user, doctorProfile: { ...context.profile, specialties } })
+    return HttpResponse.json(specialties.map(({ specialty }) => specialty))
+  }),
+
+  http.post('/api/doctors/me/consultation-types', async ({ request }) => {
+    const context = getMockDoctorContext(request)
+    if (context instanceof HttpResponse) return context
+    const result = consultationTypeInputSchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    if (context.profile.consultationTypes.some(({ type }) => type === result.data.type)) {
+      return HttpResponse.json({ message: 'Tipul de consultație există deja.' }, { status: 409 })
+    }
+    const consultation = { ...result.data, id: crypto.randomUUID() }
+    saveMockUser({ ...context.user, doctorProfile: {
+      ...context.profile, consultationTypes: [...context.profile.consultationTypes, consultation],
+    } })
+    return HttpResponse.json(consultation, { status: 201 })
+  }),
+
+  http.put('/api/doctors/me/consultation-types/:id', async ({ request, params }) => {
+    const context = getMockDoctorContext(request)
+    if (context instanceof HttpResponse) return context
+    const result = updateConsultationTypeSchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    const existing = context.profile.consultationTypes.find(({ id }) => id === params.id)
+    if (!existing) return HttpResponse.json({ message: 'Tipul de consultație nu există.' }, { status: 404 })
+    const consultation = { ...existing, ...result.data }
+    saveMockUser({ ...context.user, doctorProfile: {
+      ...context.profile, consultationTypes: context.profile.consultationTypes.map((item) => item.id === existing.id ? consultation : item),
+    } })
+    return HttpResponse.json(consultation)
   }),
   http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
     const user = getSignedInMockUser(request)
