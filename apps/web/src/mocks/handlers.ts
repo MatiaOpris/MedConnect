@@ -1,6 +1,12 @@
 import { http, HttpResponse, delay } from 'msw'
 import { sortDoctorsByName } from '../features/doctors/doctorProfileApi'
+import { createTimeOffHandlers } from './timeOffHandlers'
+import { createConsultationNoteHandlers, patientAppointment } from './consultationNoteHandlers'
+import type { DoctorBreak, DoctorLeave } from '../features/schedule/timeOffApi'
+import type { SpecialtyItem } from '../features/doctors/doctorProfileApi'
 import {
+  AI_DISCLAIMER,
+  aiTriageSchema,
   AppointmentStatus,
   ConsultationType,
   DayOfWeek,
@@ -8,6 +14,8 @@ import {
   registerDoctorSchema,
   updateProfileSchema,
   updateWeeklyScheduleSchema,
+  createSpecialtySchema,
+  updateSpecialtySchema,
   type WeeklyScheduleSlot,
 } from '@medconnect/shared'
 
@@ -22,6 +30,8 @@ interface MockUserRecord {
   gdprConsent?: boolean
   role: 'patient' | 'doctor' | 'admin'
   weeklySchedule?: WeeklyScheduleSlot[]
+  breaks?: DoctorBreak[]
+  leaves?: DoctorLeave[]
 }
 
 const DEFAULT_USERS: MockUserRecord[] = [
@@ -73,10 +83,12 @@ function saveMockUser(user: MockUserRecord) {
     else users[index] = user
     if (typeof window !== 'undefined') {
       localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(users))
+      return true
     }
   } catch {
     // fallback
   }
+  return false
 }
 
 function getSignedInMockUser(request: Request) {
@@ -85,6 +97,25 @@ function getSignedInMockUser(request: Request) {
     const prefix = `Bearer mock-jwt-token-${id}-`
     return token?.startsWith(prefix) && /^\d+$/.test(token.slice(prefix.length))
   })
+}
+
+function getMockCookieSessionUser(request: Request) {
+  const fromHeader = getSignedInMockUser(request)
+  if (fromHeader) return fromHeader
+  try {
+    if (typeof window === 'undefined') return undefined
+    const raw = localStorage.getItem('medconnect_auth')
+    if (!raw) return undefined
+    const parsed = JSON.parse(raw) as { user?: { id?: string }; token?: string }
+    const userId = parsed.user?.id
+    const token = parsed.token
+    if (!userId || !token) return undefined
+    const prefix = `mock-jwt-token-${userId}-`
+    if (!token.startsWith(prefix) || !/^\d+$/.test(token.slice(prefix.length))) return undefined
+    return getMockUsers().find(({ id }) => id === userId)
+  } catch {
+    return undefined
+  }
 }
 
 function contactProfile(user: MockUserRecord) {
@@ -209,6 +240,19 @@ export const MOCK_DOCTORS = [
 
 export const MOCK_DOCTOR = MOCK_DOCTORS[0]
 
+type MockAdminDoctor = typeof MOCK_DOCTORS[number] & { approvalStatus: 'PENDING' | 'APPROVED' | 'SUSPENDED' }
+const initialAdminDoctors = (): MockAdminDoctor[] => [
+  ...MOCK_DOCTORS.map((doctor) => ({ ...doctor, approvalStatus: 'APPROVED' as const })),
+  ...mockPendingDoctors.map((doctor) => ({ ...MOCK_DOCTORS[2], ...doctor, approvalStatus: 'PENDING' as const })),
+]
+let adminDoctors = initialAdminDoctors()
+export function resetMockAdminDoctors() { adminDoctors = structuredClone(initialAdminDoctors()) }
+function adminAccessError(request: Request) {
+  const user = getSignedInMockUser(request)
+  if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+  if (user.role !== 'admin') return HttpResponse.json({ message: 'Acces restricționat administratorilor.' }, { status: 403 })
+}
+
 export interface MockAppointmentRecord {
   id: string
   patientId: string
@@ -216,12 +260,13 @@ export interface MockAppointmentRecord {
   specialtyId: string
   type: 'ONLINE' | 'IN_PERSON'
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'REJECTED' | 'COMPLETED'
+  paymentStatus?: 'METHOD_REQUIRED' | 'AWAITING_APPROVAL' | 'PAYMENT_DUE_AT_CLINIC' | 'PROCESSING' | 'REQUIRES_ACTION' | 'PAID' | 'PAYMENT_FAILED' | 'REFUND_PENDING' | 'REFUNDED' | 'REFUND_FAILED' | 'NOT_CHARGED'
   startTime: string
   endTime: string
   price: number
   videoRoomUrl?: string
   cancellationReason?: string
-  consultationNote?: { recommendations: string; diagnosis?: string; aiSummary?: string | null } | null
+  consultationNote?: { recommendations: string; diagnosis?: string; clinicalNotes?: string; aiSummary?: string | null; id?: string; appointmentId?: string; createdAt?: string; updatedAt?: string } | null
   doctor: typeof MOCK_DOCTORS[0]
   specialty: { id: string; name: string }
 }
@@ -234,6 +279,7 @@ const INITIAL_MOCK_APPOINTMENTS: MockAppointmentRecord[] = [
     specialtyId: 'spec-1',
     type: 'ONLINE',
     status: 'CONFIRMED',
+    paymentStatus: 'PAID',
     startTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     endTime: new Date(Date.now() + 24 * 60 * 60 * 1000 + 20 * 60 * 1000).toISOString(),
     price: 180,
@@ -248,6 +294,7 @@ const INITIAL_MOCK_APPOINTMENTS: MockAppointmentRecord[] = [
     specialtyId: 'spec-2',
     type: 'IN_PERSON',
     status: 'PENDING',
+    paymentStatus: 'PAYMENT_DUE_AT_CLINIC',
     startTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
     endTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 30 * 60 * 1000).toISOString(),
     price: 200,
@@ -275,6 +322,7 @@ function mockAppointments(): MockAppointmentRecord[] {
     },
     {
       ...base, id: 'demo-confirmed', doctor, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
+      paymentStatus: 'PAID',
       startTime: at(-5), endTime: at(15), videoRoomUrl: 'https://medconnect.daily.co/medconnect-demo-consultatie', consultationNote: null,
     },
     {
@@ -289,14 +337,46 @@ function mockAppointments(): MockAppointmentRecord[] {
   ]
 }
 
+const SPECIALTIES_STORAGE_KEY = 'medconnect_mock_specialties'
+const DEFAULT_SPECIALTIES: SpecialtyItem[] = [
+  { id: 'spec-1', name: 'Cardiologie', description: 'Diagnostic cardiovascular' },
+  { id: 'spec-2', name: 'Dermatologie', description: 'Boli de piele și alergii cutanate' },
+  { id: 'spec-3', name: 'Neurologie', description: 'Afecțiuni ale sistemului nervos' },
+  { id: 'spec-4', name: 'Pediatrie', description: 'Sănătate copii' },
+]
+
+function getMockSpecialties(): SpecialtyItem[] {
+  try {
+    const stored = localStorage.getItem(SPECIALTIES_STORAGE_KEY)
+    if (stored) {
+      const items = JSON.parse(stored) as SpecialtyItem[]
+      if (Array.isArray(items) && items.every((item) => typeof item.id === 'string' && typeof item.name === 'string')) return items
+    }
+  } catch {
+    // Use the initial catalog if browser storage is unavailable or invalid.
+  }
+  return [...DEFAULT_SPECIALTIES]
+}
+
+function withCurrentSpecialties(doctor: typeof adminDoctors[number]) {
+  const catalog = getMockSpecialties()
+  return {
+    ...doctor,
+    specialties: doctor.specialties.map(({ specialty }) => ({
+      specialty: catalog.find(({ id }) => id === specialty.id) ?? specialty,
+    })),
+  }
+}
+
 export const handlers = [
+  ...createTimeOffHandlers(getSignedInMockUser, saveMockUser),
+  ...createConsultationNoteHandlers(getSignedInMockUser, () => activeAppointments),
   http.get('/api/doctors/me', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
     return HttpResponse.json({ approvalStatus: 'APPROVED' })
   }),
-
   http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a vedea programul.' }, { status: 401 })
@@ -326,7 +406,7 @@ export const handlers = [
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
     if (user.role !== 'patient') return HttpResponse.json({ message: 'Acces restricționat pacienților.' }, { status: 403 })
-    return HttpResponse.json(activeAppointments.filter(({ patientId }) => patientId === user.id))
+    return HttpResponse.json(activeAppointments.filter(({ patientId }) => patientId === user.id).map(patientAppointment))
   }),
   http.get('/api/appointments/my-doctor', ({ request }) => {
     const user = getSignedInMockUser(request)
@@ -384,14 +464,36 @@ export const handlers = [
     return HttpResponse.json(appointment)
   })),
 
-  // Mock Specialties (Team Matia)
-  http.get('/api/specialties', () => {
-    return HttpResponse.json([
-      { id: 'spec-1', name: 'Cardiologie', description: 'Diagnostic cardiovascular' },
-      { id: 'spec-2', name: 'Dermatologie', description: 'Boli de piele și alergii cutanate' },
-      { id: 'spec-3', name: 'Neurologie', description: 'Afecțiuni ale sistemului nervos' },
-      { id: 'spec-4', name: 'Pediatrie', description: 'Sănătate copii' },
-    ])
+  http.get('/api/specialties', () => HttpResponse.json(getMockSpecialties().sort((a, b) => a.name.localeCompare(b.name, 'ro')))),
+
+  http.post('/api/specialties', async ({ request }) => {
+    const denied = adminAccessError(request)
+    if (denied) return denied
+    const result = createSpecialtySchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    const specialties = getMockSpecialties()
+    if (specialties.some(({ name }) => name.toLowerCase() === result.data.name.toLowerCase())) {
+      return HttpResponse.json({ message: 'A specialty with this name already exists.' }, { status: 409 })
+    }
+    const specialty = { ...result.data, id: crypto.randomUUID() }
+    localStorage.setItem(SPECIALTIES_STORAGE_KEY, JSON.stringify([...specialties, specialty]))
+    return HttpResponse.json(specialty, { status: 201 })
+  }),
+
+  http.patch('/api/specialties/:id', async ({ request, params }) => {
+    const denied = adminAccessError(request)
+    if (denied) return denied
+    const result = updateSpecialtySchema.safeParse(await request.json())
+    if (!result.success) return HttpResponse.json({ message: result.error.issues[0].message }, { status: 400 })
+    const specialties = getMockSpecialties()
+    const existing = specialties.find(({ id }) => id === params.id)
+    if (!existing) return HttpResponse.json({ message: 'Specialty not found.' }, { status: 404 })
+    if (result.data.name !== undefined && specialties.some(({ id, name }) => id !== existing.id && name.toLowerCase() === result.data.name?.toLowerCase())) {
+      return HttpResponse.json({ message: 'A specialty with this name already exists.' }, { status: 409 })
+    }
+    const saved = { ...existing, ...result.data }
+    localStorage.setItem(SPECIALTIES_STORAGE_KEY, JSON.stringify(specialties.map((item) => item.id === existing.id ? saved : item)))
+    return HttpResponse.json(saved)
   }),
 
   // Mock Doctor Search (Team Matia / Tatar)
@@ -403,7 +505,7 @@ export const handlers = [
 
     const consultationType = url.searchParams.get('consultationType')
 
-    let filtered = [...MOCK_DOCTORS]
+    let filtered = adminDoctors.filter((doctor) => doctor.approvalStatus === 'APPROVED').map(withCurrentSpecialties)
 
     if (query) {
       filtered = filtered.filter((doc) => {
@@ -441,8 +543,8 @@ export const handlers = [
   }),
 
   http.get('/api/doctors/:id', ({ params }) => {
-    const found = MOCK_DOCTORS.find((d) => d.id === params.id)
-    if (found) return HttpResponse.json(found)
+    const found = adminDoctors.find((d) => d.id === params.id)
+    if (found) return HttpResponse.json(withCurrentSpecialties(found))
     return HttpResponse.json({ message: 'Profilul medicului nu a fost găsit.' }, { status: 404 })
   }),
 
@@ -498,7 +600,7 @@ export const handlers = [
       appointment.cancellationReason = body.reason
     }
 
-    return HttpResponse.json(appointment)
+    return HttpResponse.json(patientAppointment(appointment))
   }),
 
   http.patch('/api/appointments/:id/reschedule', async ({ params, request }) => {
@@ -514,7 +616,7 @@ export const handlers = [
     appointment.endTime = new Date(newStart.getTime() + durationMs).toISOString()
     appointment.status = 'PENDING'
 
-    return HttpResponse.json(appointment)
+    return HttpResponse.json(patientAppointment(appointment))
   }),
 
   // Mock Auth Me (Team Matia)
@@ -711,30 +813,79 @@ export const handlers = [
   }),
 
   // Admin dashboard stats
-  http.get('/api/admin/dashboard/stats', async () => {
+  http.get('/api/admin/dashboard/stats', ({ request }) => {
+    const denied = adminAccessError(request)
+    if (denied) return denied
     return HttpResponse.json({
       totalUsers: 14,
-      totalDoctors: 4,
-      approvedDoctors: 3,
-      pendingDoctors: mockPendingDoctors.length,
+      totalDoctors: adminDoctors.length,
+      approvedDoctors: adminDoctors.filter((doctor) => doctor.approvalStatus === 'APPROVED').length,
+      pendingDoctors: adminDoctors.filter((doctor) => doctor.approvalStatus === 'PENDING').length,
       appointmentsToday: 2,
     })
   }),
 
   // Admin pending doctors list
-  http.get('/api/admin/pending-doctors', async () => {
-    return HttpResponse.json(mockPendingDoctors)
+  http.get('/api/admin/pending-doctors', ({ request }) => {
+    const denied = adminAccessError(request)
+    if (denied) return denied
+    return HttpResponse.json(adminDoctors.filter((doctor) => doctor.approvalStatus === 'PENDING').map(withCurrentSpecialties))
   }),
 
   // Admin update doctor status
   http.patch('/api/admin/doctors/:id/status', async ({ params, request }) => {
-    const { id } = params
-    const body = (await request.json()) as { status: string }
-    const doctorIndex = mockPendingDoctors.findIndex((d) => d.id === id)
-    if (doctorIndex !== -1) {
-      mockPendingDoctors[doctorIndex].approvalStatus = body.status
-      mockPendingDoctors.splice(doctorIndex, 1)
+    const denied = adminAccessError(request)
+    if (denied) return denied
+    const body = await request.json() as { status?: unknown }
+    if (body.status !== 'APPROVED' && body.status !== 'SUSPENDED') return HttpResponse.json({ message: 'Stare invalidă.' }, { status: 400 })
+    const doctor = adminDoctors.find(({ id }) => id === params.id)
+    if (!doctor) return HttpResponse.json({ message: 'Medicul nu a fost găsit.' }, { status: 404 })
+    doctor.approvalStatus = body.status
+    return HttpResponse.json(doctor)
+  }),
+
+  // AI Triage (Issue #27, #118, #119, #177)
+  http.post('/api/ai/triage', async ({ request }) => {
+    await delay(150)
+    const user = getMockCookieSessionUser(request)
+    if (!user) {
+      return HttpResponse.json({ message: 'Autentificarea este necesară.' }, { status: 401 })
     }
-    return HttpResponse.json({ success: true, doctorId: id, status: body.status })
+    if (user.role !== 'patient') {
+      return HttpResponse.json({ message: 'Doar pacienții pot accesa triajul AI.' }, { status: 403 })
+    }
+
+    const parsed = aiTriageSchema.safeParse(await request.json())
+    if (!parsed.success) {
+      return HttpResponse.json(
+        { message: parsed.error.issues.map((issue) => issue.message) },
+        { status: 400 },
+      )
+    }
+
+    const normalized = parsed.data.symptomsDescription
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+
+    let suggestedSpecialty = { id: 'spec-1', name: 'Cardiologie' }
+    if (/(piele|erupt|alunit|mancarim|acnee|eczem)/.test(normalized)) {
+      suggestedSpecialty = { id: 'spec-2', name: 'Dermatologie' }
+    } else if (/(cap|ametel|migren|amort|vertij)/.test(normalized)) {
+      suggestedSpecialty = { id: 'spec-3', name: 'Neurologie' }
+    } else if (/(copil|bebelus|pediatr)/.test(normalized) || (parsed.data.patientAge ?? 99) < 18) {
+      suggestedSpecialty = { id: 'spec-4', name: 'Pediatrie' }
+    } else if (/(inim|palpit|tensiun|piept|cardiac)/.test(normalized)) {
+      suggestedSpecialty = { id: 'spec-1', name: 'Cardiologie' }
+    }
+
+    return HttpResponse.json(
+      {
+        suggestedSpecialty,
+        reasoning: `Pe baza simptomelor descrise, vă recomandăm o primă evaluare la specialitatea ${suggestedSpecialty.name}. Un medic specialist vă poate oferi o consultație completă și recomandări personalizate.`,
+        disclaimer: AI_DISCLAIMER,
+      },
+      { status: 201 },
+    )
   }),
 ]

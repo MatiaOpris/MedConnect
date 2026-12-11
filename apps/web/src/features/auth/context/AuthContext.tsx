@@ -6,6 +6,7 @@ interface AuthContextType {
   user: User | null
   token: string | null
   isAuthenticated: boolean
+  isRestoring: boolean
   login: (authData: AuthResponse) => void
   logout: () => void
   setRole: (role: UserRole) => void
@@ -18,6 +19,7 @@ const STORAGE_KEY = 'medconnect_auth'
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState<string | null>(null)
+  const [isRestoring, setIsRestoring] = useState(true)
 
   useEffect(() => {
     try {
@@ -29,6 +31,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (e) {
       console.error('Failed to restore auth session:', e)
+    } finally {
+      setIsRestoring(false)
     }
   }, [])
 
@@ -70,6 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         isAuthenticated: !!user,
+        isRestoring,
         login,
         logout,
         setRole,

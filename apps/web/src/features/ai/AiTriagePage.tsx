@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { aiTriageSchema } from '@medconnect/shared';
+import { AI_DISCLAIMER, aiTriageSchema } from '@medconnect/shared';
+import { ApiError } from '@/services/api';
 import { AlertTriangle, ArrowRight, Sparkles, Stethoscope } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -79,7 +80,7 @@ export function AiTriagePage() {
       >
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
         <p className="leading-relaxed">
-          <strong>Atenție:</strong> Acest instrument oferă doar o recomandare orientativă și nu înlocuiește consultul medical. În caz de urgență majoră, sunați la 112.
+          <strong>Atenție:</strong> {AI_DISCLAIMER}
         </p>
       </div>
 
@@ -143,7 +144,11 @@ export function AiTriagePage() {
 
             {triage.isError && (
               <ErrorMessage>
-                Nu am putut procesa solicitarea de triaj. Încercați din nou.
+                {triage.error instanceof ApiError && triage.error.status === 401
+                  ? 'Autentifică-te în contul de pacient pentru a folosi triajul AI.'
+                  : triage.error instanceof ApiError && triage.error.status === 403
+                    ? 'Triajul AI este disponibil exclusiv pentru conturile de pacient.'
+                    : 'Nu am putut procesa solicitarea de triaj. Încercați din nou.'}
               </ErrorMessage>
             )}
 
@@ -169,7 +174,7 @@ export function AiTriagePage() {
             <p className="text-sm leading-relaxed text-foreground">{triage.data.reasoning}</p>
 
             <p className="rounded-md border border-border bg-card p-3 text-xs leading-relaxed text-muted-foreground">
-              {triage.data.disclaimer}
+              {triage.data.disclaimer || AI_DISCLAIMER}
             </p>
 
             <div className="pt-1">

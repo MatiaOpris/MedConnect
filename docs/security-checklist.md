@@ -58,6 +58,9 @@ Ce e deja implementat în cod e marcat cu ✅; acolo PR-urile noi doar **nu au v
 - [ ] Numele camerei video e unic per programare și greu de ghicit (nu ID-ul secvențial).
 - [ ] Tokenul de intrare în cameră se generează pe server, doar pentru participanți, cu expirare.
 - [ ] Webhook-urile externe (plăți, S6) își verifică semnătura.
+- [ ] Pentru plăți MedConnect folosește exclusiv `sk_test_` / `pk_test_`; cheia secretă rămâne pe API.
+- [ ] Numerele de card și CVC-ul nu ajung în API, DB, loguri sau VITE config; UI folosește Stripe Elements.
+- [ ] Statusurile de plată se schimbă pe baza webhook-urilor Stripe semnate și deduplicate; endpointurile patient/doctor verifică rol și proprietar.
 
 ---
 

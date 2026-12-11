@@ -57,7 +57,8 @@ describe('AiTriagePage', () => {
       expect(screen.getByText('Specialitate recomandată')).toBeInTheDocument();
     });
     expect(screen.getByText('Cardiologie')).toBeInTheDocument();
-    expect(screen.getByText(/sugestie orientativă/i)).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(/sugestie orientativă, nu diagnostic/i);
+    expect(screen.getByText(/sugestie orientativă, nu înlocuiește consultul medical/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /caută medici de cardiologie/i })).toHaveAttribute(
       'href',
       '/search?specialtyId=spec-cardio',
@@ -78,5 +79,34 @@ describe('AiTriagePage', () => {
     await user.click(screen.getByRole('button', { name: /analizează simptomele/i }));
 
     expect(await screen.findByText(/nu am putut procesa solicitarea de triaj/i)).toBeInTheDocument();
+  });
+
+  it('works end-to-end with default MSW handler for an authenticated patient session', async () => {
+    localStorage.setItem(
+      'medconnect_auth',
+      JSON.stringify({
+        user: { id: 'user-patient-1', email: 'patient@medconnect.org', role: 'patient' },
+        token: 'mock-jwt-token-user-patient-1-12345',
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(
+      screen.getByLabelText(/simptomele tale/i),
+      'Am palpitații frecvente și dureri în piept la efort ușor.',
+    );
+    await user.click(screen.getByRole('button', { name: /analizează simptomele/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Specialitate recomandată')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Cardiologie')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /caută medici de cardiologie/i })).toHaveAttribute(
+      'href',
+      '/search?specialtyId=spec-1',
+    );
+    localStorage.removeItem('medconnect_auth');
   });
 });

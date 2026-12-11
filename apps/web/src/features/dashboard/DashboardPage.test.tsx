@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, beforeEach } from 'vitest';
@@ -8,23 +8,24 @@ import { server } from '@/mocks/server';
 import { AuthProvider } from '../auth/context/AuthContext';
 import { DashboardPage } from './DashboardPage';
 import type { UserRole } from '../auth/types/auth';
+import { resetMockAdminDoctors } from '@/mocks/handlers';
 
 function renderDashboard(role: UserRole = 'patient', email = 'test@medconnect.local', name = 'Test User') {
   localStorage.setItem(
     'medconnect_auth',
     JSON.stringify({
-      user: { id: 'test-user-id', email, name, role },
-      token: 'test-token',
+      user: { id: `user-${role}-1`, email, name, role },
+      token: `mock-jwt-token-user-${role}-1-1`,
     })
   );
 
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <AuthProvider>
-      <MemoryRouter>
-        <DashboardPage />
-      </MemoryRouter>
-    </AuthProvider>
+      <AuthProvider>
+        <MemoryRouter>
+          <DashboardPage />
+        </MemoryRouter>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
@@ -32,6 +33,7 @@ function renderDashboard(role: UserRole = 'patient', email = 'test@medconnect.lo
 describe('DashboardPage - Role-Based Views', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetMockAdminDoctors();
     server.use(http.get('/api/doctors/me', () => HttpResponse.json({ approvalStatus: 'APPROVED' })));
   });
 
@@ -88,6 +90,8 @@ describe('DashboardPage - Role-Based Views', () => {
 
     expect(screen.getByText('Panou Administrare')).toBeInTheDocument();
     expect(screen.getByText('Panou de Administrare MedConnect')).toBeInTheDocument();
+    const tools = screen.getByRole('region', { name: 'Instrumente și gestiune' });
+    expect(within(tools).getByRole('link', { name: /Gestionare specialități/ })).toHaveAttribute('href', '/admin/specialties');
     expect(screen.getByText('Indicatori Platformă')).toBeInTheDocument();
 
     // Verify KPI cards

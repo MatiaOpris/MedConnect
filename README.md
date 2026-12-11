@@ -220,20 +220,80 @@ Aplicația se publică automat, cu HTTPS, la fiecare merge în `main` (după ce 
 
 ---
 
+## ⚙️ Variabile de Mediu
+
+Șabloanele complete sunt în [`apps/api/.env.example`](apps/api/.env.example) și [`apps/web/.env.example`](apps/web/.env.example) (generate local prin `npm run setup:env`).
+
+### Backend (`apps/api/.env`)
+
+| Variabilă | Obligatorie | Implicit | Rol |
+| :--- | :---: | :--- | :--- |
+| `PORT` | Nu | `4000` | Portul serverului NestJS |
+| `NODE_ENV` | Nu | `development` | `development`, `test` sau `production` |
+| `FRONTEND_URL` | Nu | `http://localhost:5173` | Originea frontend-ului pentru CORS și linkurile de resetare parolă |
+| `DATABASE_URL` | **Da** | — | String conexiune PostgreSQL 16 (cu extensia `btree_gist`) |
+| `JWT_SECRET` | **Da** (prod) | cheie dev | Secret semnare JWT (în `production` API-ul refuză pornirea fără el) |
+| `JWT_EXPIRES_IN` | Nu | `7d` | Durata sesiunii JWT și a cookie-ului (`7d`, `15m`, `2 hours`) |
+| `COOKIE_SECURE` | Nu | auto (`NODE_ENV=production`) | Forțează atributul `Secure` pe cookie (`true`/`false`) |
+| `LOGIN_RATE_LIMIT` | Nu | `10` | Încercări de login / resetare parolă permise pe IP pe minut |
+| `PASSWORD_RESET_TTL_MINUTES` | Nu | `30` | Valabilitatea în minute a token-ului unic de resetare parolă |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | Nu | `localhost:2500` | Configurare SMTP (Inbucket local / Mailtrap / Resend / Brevo) |
+| `EMAIL_FROM` | Nu | `MedConnect <noreply@medconnect.local>` | Adresa expeditor pentru emailurile aplicației |
+| `REMINDERS_ENABLED` | Nu | `true` (`false` în `test`) | Activează joburile `pg-boss` de remindere la 24h și 1h |
+| `VIDEO_PROVIDER` | Nu | `daily` | Furnizor videoconsultații (`daily` sau `jitsi`) |
+| `DAILY_API_KEY`, `DAILY_DOMAIN` | Doar pt. Daily | — | Cheie și domeniu Daily.co; dacă lipsesc, rutele video răspund `503` |
+| `AI_PROVIDER` | Nu | dedus din `AI_MODEL` | Furnizor LLM: `anthropic`, `openai` sau `gemini` |
+| `AI_API_KEY` | Nu | *(gol)* | Cheie API LLM; dacă lipsește, `AiService` folosește fallback-ul determinist validat pe DB |
+| `AI_MODEL` | Nu | `claude-3-5-haiku-latest` | Model LLM (ex: `claude-3-5-haiku-latest`, `gpt-4o-mini`, `gemini-2.5-flash`) |
+| `AI_BASE_URL` | Nu | URL oficial furnizor | Endpoint alternativ pentru proxy-uri OpenAI-compatible (Ollama, OpenRouter, Groq) |
+| `AI_TIMEOUT_MS` | Nu | `12000` | Timeout apel HTTP către furnizorul LLM (ms) |
+| `SERVE_WEB` / `WEB_DIST_DIR` | Nu | `false` / `../web/dist` | Servește frontend-ul construit direct din API (folosit pe Render) |
+
+### Frontend (`apps/web/.env.local`)
+
+| Variabilă | Obligatorie | Implicit | Rol |
+| :--- | :---: | :--- | :--- |
+| `VITE_API_URL` | Nu | `/api` | Baza de URL pentru cererile către API |
+| `VITE_ENABLE_MSW` | Nu | `false` | Activează Mock Service Worker în browser pentru dezvoltare fără backend |
+
+---
+
+## 📖 Documentație API Finală
+
+- **Swagger UI interactiv (sursa live de adevăr):** `http://localhost:4000/api/docs` (JSON la `/api/docs-json`).
+- **Contract OpenAPI 3.0 versionat:** [`docs/openapi.yaml`](docs/openapi.yaml) — acoperă toate grupurile de rute:
+  - **Health:** `GET /api/health`
+  - **Auth:** `POST /api/auth/register/patient`, `POST /api/auth/register/doctor`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `GET /api/auth/me`
+  - **Users & GDPR:** `GET/PUT /api/users/profile`, `GET/PUT /api/users/medical-record`, `GET /api/users/me/export`, `DELETE /api/users/me`
+  - **Specialties:** `GET/POST /api/specialties`, `GET/PATCH/DELETE /api/specialties/:id`
+  - **Doctors & Agendă:** `GET /api/doctors/search`, `GET /api/doctors/:id`, `GET /api/doctors/:id/availability`, `GET/PATCH /api/doctors/me`, `GET/POST/DELETE /api/doctors/me/specialties`, `GET/PUT /api/doctors/me/weekly-schedule`, `GET/POST/PUT/DELETE /api/doctors/me/consultation-types`, `GET/POST/PATCH/DELETE /api/doctors/me/breaks`, `GET/POST/PATCH/DELETE /api/doctors/me/leaves`, `GET /api/doctors/patients/:patientId/medical-record`
+  - **Appointments & Video:** `POST /api/appointments`, `GET /api/appointments/my-patient`, `GET /api/appointments/my-doctor`, `PATCH /api/appointments/:id/{confirm,reject,cancel,reschedule,doctor-cancel,doctor-reschedule}`, `POST/GET/DELETE /api/appointments/:id/notes`, `GET /api/appointments/:id/patient-record`, `POST /api/appointments/:id/video-token`
+  - **AI (Anonimizat, fără PII + Disclaimer oficial):** `POST /api/ai/triage`, `POST /api/ai/summarize`
+  - **Admin:** `GET /api/admin/pending-doctors`, `PATCH /api/admin/doctors/:id/status`, `GET /api/admin/dashboard/stats`
+
+---
+
 ## 📚 Documentație de Proiect și Planificare Sprinturi
 
-Documentele de guvernanță, strategie tehnică și planificare pentru primul demo (S1–S3) sunt organizate în directorul `docs/`:
+Documentele de guvernanță, strategie tehnică, AI și planificare (S1–S7) sunt organizate în directorul `docs/`:
 
-* **Scrum & Planificare:**
+* **Scrum, Planificare & Prezentări:**
   * [docs/workshop-backlog.md](docs/workshop-backlog.md) – Workshop de backlog, aliniere echipă și calea critică (#89)
   * [docs/scrum-workflow-calendar.md](docs/scrum-workflow-calendar.md) – Tablă GitHub Projects, ritualuri agile și calendarul celor 5 zile (#90)
   * [docs/sprint-3-refinement.md](docs/sprint-3-refinement.md) – Refinement Sprint 3, împărțire taskuri și ordinea de tăiere (#117)
+  * [docs/sprint-5-refinement.md](docs/sprint-5-refinement.md) – Refinement Sprint 5, estimări și integrare completă Triaj AI în UI (#36)
   * [docs/demo-scenario-script.md](docs/demo-scenario-script.md) – Scenariu Demo #1: script narativ și shot list max. 5 minute (#124)
   * [docs/demo-preparation-plan.md](docs/demo-preparation-plan.md) – Plan de pregătire Demo #1: deploy stabil, 2 repetiții, plan B și livrare video (.mp4) (#127)
+  * [docs/mvp-demo-and-user-testing.md](docs/mvp-demo-and-user-testing.md) – Scenariu demo MVP, repetiție și testare cu utilizatori reali (#45)
+  * [docs/final-presentation-plan.md](docs/final-presentation-plan.md) – Plan prezentare finală, roluri de vorbit pe membru și Q&A (#60)
+* **Inteligență Artificială (Triaj & Rezumat):**
+  * [docs/ai-api-spike.md](docs/ai-api-spike.md) – Spike API de AI: apel de test anonimizat, analiză cost și latență (#9, #91) + [`scripts/ai-spike.mjs`](scripts/ai-spike.mjs)
+  * [docs/ai-triage-prompt.md](docs/ai-triage-prompt.md) – Prompturi versionate (`v1.0.0`), 7 exemple fictive testate și disclaimer oficial (#18, #118, #119)
 * **Inginerie & Calitate:**
   * [docs/definition-of-done.md](docs/definition-of-done.md) – Definition of Done agreat cu echipa (#87)
   * [docs/security-checklist.md](docs/security-checklist.md) – Checklist de securitate (#88)
   * [docs/testing.md](docs/testing.md) – Strategie de testare și ghid Playwright (#85, #86)
-  * [docs/openapi.yaml](docs/openapi.yaml) – Contract OpenAPI 3.0 și mock API demo flow (#121)
+  * [docs/openapi.yaml](docs/openapi.yaml) – Specificație OpenAPI 3.0 completă și mock API (#59, #121)
+  * [docs/deploy-render.md](docs/deploy-render.md) – Ghid de publicare pe Render (#67)
   * [documentation/README.md](documentation/README.md) – Spike și decizie furnizor video: Daily vs Jitsi vs Twilio (#82, #83)
 
