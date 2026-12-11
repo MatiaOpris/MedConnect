@@ -71,6 +71,14 @@ export class AppointmentsController {
     return this.appointmentsService.cancelAppointment(id, patientId, reason);
   }
 
+  @Patch(':id/doctor-cancel')
+  @Roles(UserRole.DOCTOR)
+  @ApiOperation({ summary: 'Cancel an appointment as its doctor' })
+  async doctorCancel(@Param('id') id: string, @CurrentUser('id') doctorId: string, @Body() body: unknown) {
+    const { reason } = parseBody(cancelAppointmentSchema, body ?? {});
+    return this.appointmentsService.cancelAppointmentByDoctor(id, doctorId, reason);
+  }
+
   @Patch(':id/reschedule')
   @Roles(UserRole.PATIENT)
   @ApiOperation({ summary: 'Move an own appointment to another time (patient)' })

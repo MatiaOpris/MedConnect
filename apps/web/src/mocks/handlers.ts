@@ -239,6 +239,7 @@ export interface MockAppointmentRecord {
   specialtyId: string
   type: 'ONLINE' | 'IN_PERSON'
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'REJECTED' | 'COMPLETED'
+  paymentStatus?: 'METHOD_REQUIRED' | 'AWAITING_APPROVAL' | 'PAYMENT_DUE_AT_CLINIC' | 'PROCESSING' | 'REQUIRES_ACTION' | 'PAID' | 'PAYMENT_FAILED' | 'REFUND_PENDING' | 'REFUNDED' | 'REFUND_FAILED' | 'NOT_CHARGED'
   startTime: string
   endTime: string
   price: number
@@ -257,6 +258,7 @@ const INITIAL_MOCK_APPOINTMENTS: MockAppointmentRecord[] = [
     specialtyId: 'spec-1',
     type: 'ONLINE',
     status: 'CONFIRMED',
+    paymentStatus: 'PAID',
     startTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     endTime: new Date(Date.now() + 24 * 60 * 60 * 1000 + 20 * 60 * 1000).toISOString(),
     price: 180,
@@ -271,6 +273,7 @@ const INITIAL_MOCK_APPOINTMENTS: MockAppointmentRecord[] = [
     specialtyId: 'spec-2',
     type: 'IN_PERSON',
     status: 'PENDING',
+    paymentStatus: 'PAYMENT_DUE_AT_CLINIC',
     startTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
     endTime: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 30 * 60 * 1000).toISOString(),
     price: 200,
@@ -298,6 +301,7 @@ function mockAppointments(): MockAppointmentRecord[] {
     },
     {
       ...base, id: 'demo-confirmed', doctor, type: ConsultationType.ONLINE, status: AppointmentStatus.CONFIRMED,
+      paymentStatus: 'PAID',
       startTime: at(-5), endTime: at(15), videoRoomUrl: 'https://medconnect.daily.co/medconnect-demo-consultatie', consultationNote: null,
     },
     {

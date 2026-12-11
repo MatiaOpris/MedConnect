@@ -65,6 +65,11 @@ Setate în `render.yaml`; le poți schimba din dashboard.
 | `LOGIN_RATE_LIMIT` | opțional, încercări de login pe IP pe minut (implicit `10`); IP-ul real vine prin `trust proxy` |
 | `SEED_DEMO_DATA` | `true` creează datele demo la pornire |
 | `FRONTEND_URL` | opțional, adaugă un origin extra în CORS (necesar doar dacă frontend-ul rulează pe alt domeniu) |
+| `STRIPE_SECRET_KEY` | opțional pentru funcțiile de plată; doar cheia Stripe de test `sk_test_...` |
+| `STRIPE_PUBLISHABLE_KEY` | cheia Stripe publicabilă de test `pk_test_...`, trimisă browserului doar pentru Elements |
+| `STRIPE_WEBHOOK_SECRET` | secretul webhook de test emis de Stripe CLI/Dashboard; ruta este `/api/payments/stripe-webhook` |
+
+Pentru fluxul de plăți, configurează aceste trei variabile în Render și un webhook Stripe test pentru PaymentIntent/refund events. Nu configura chei live. Pașii compleți sunt în [payment-requirements.md](payment-requirements.md).
 
 ## Probleme frecvente
 

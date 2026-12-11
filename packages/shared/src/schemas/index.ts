@@ -82,9 +82,13 @@ export const createAppointmentSchema = z.object({
   specialtyId: z.string().uuid('ID specialitate invalid'),
   type: z.nativeEnum(ConsultationType),
   startTime: z.string().datetime('Data și ora de început trebuie să fie un timestamp ISO valid'),
-});
+  setupIntentId: z.string().startsWith('seti_').optional(),
+}).strict();
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
+
+export const paymentMethodUpdateSchema = z.object({ setupIntentId: z.string().startsWith('seti_') }).strict();
+export type PaymentMethodUpdateInput = z.infer<typeof paymentMethodUpdateSchema>;
 
 export const consultationNoteSchema = z
   .object({

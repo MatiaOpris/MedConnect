@@ -2,21 +2,23 @@ import { Test } from '@nestjs/testing';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { aiSummarizeSchema, cancelAppointmentSchema, consultationNoteSchema, CreateAppointmentInput, rescheduleAppointmentSchema } from '@medconnect/shared';
 import { AppointmentsService } from './appointments.service';
-import { AppointmentStatus, ConsultationType } from '@prisma/client';
+import { AppointmentStatus, ConsultationType, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { VideoService } from '../video/video.service';
 import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
+import { PaymentsService } from './payments.service';
 import { fitsWeeklySchedule } from './appointment-schedule';
 
 const mockPrisma = {
   doctorProfile: { findUnique: jest.fn() },
   weeklySchedule: { findMany: jest.fn() },
-  appointment: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
+  appointment: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
   consultationNote: { findUnique: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
   $transaction: jest.fn(),
 };
 const mockNotifications = { notifyConfirmed: jest.fn(), notifyDoctorChanged: jest.fn() };
 const mockVideo = { createRoom: jest.fn() };
+const mockPayments = { verifyBookingMethod: jest.fn(), chargeApprovedAppointment: jest.fn(), createRefund: jest.fn() };
 
 const future = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
 
@@ -37,6 +39,13 @@ describe('AppointmentsService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     mockPrisma.appointment.update.mockImplementation(async ({ data }) => ({ id: 'app-1', ...data }));
+    mockPrisma.appointment.updateMany.mockResolvedValue({ count: 1 });
+    mockPayments.chargeApprovedAppointment.mockResolvedValue({ id: 'app-1', status: 'PENDING', paymentStatus: 'PROCESSING' });
+    mockPayments.verifyBookingMethod.mockResolvedValue({ setupIntentId: 'seti_test_1', paymentMethodId: 'pm_test_1', cardBrand: 'visa', cardLast4: '4242' });
+    mockPayments.createRefund.mockResolvedValue({ id: 'app-1', status: 'CANCELLED', paymentStatus: 'REFUND_PENDING' });
+    mockPrisma.appointment.create.mockImplementation(async ({ data }) => ({ id: 'app-1', ...data }));
+    mockPrisma.appointment.findFirst.mockResolvedValue(null);
+    mockVideo.createRoom.mockResolvedValue({ roomUrl: 'https://video.test/room' });
     mockPrisma.consultationNote.upsert.mockImplementation(async ({ create }) => ({ id: 'note-1', ...create }));
     mockPrisma.appointment.create.mockImplementation(async ({ data }) => ({ id: 'app-new', ...data }));
     mockPrisma.weeklySchedule.findMany.mockResolvedValue([]);
@@ -48,6 +57,7 @@ describe('AppointmentsService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: VideoService, useValue: mockVideo },
         { provide: AppointmentNotificationsService, useValue: mockNotifications },
+        { provide: PaymentsService, useValue: mockPayments },
       ],
     }).compile();
     service = module.get(AppointmentsService);
@@ -55,6 +65,18 @@ describe('AppointmentsService', () => {
   afterEach(() => jest.restoreAllMocks());
 
   describe('confirm and reject (doctor)', () => {
+    it('preserves doctor approval but does not confirm online before payment succeeds', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ type: ConsultationType.ONLINE, doctorApprovedAt: null }));
+
+      const result = await service.confirmAppointment('app-1', 'doctor-user-1');
+
+      expect(mockPrisma.appointment.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'app-1', status: AppointmentStatus.PENDING, doctorApprovedAt: null },
+        data: expect.objectContaining({ paymentStatus: PaymentStatus.PROCESSING }),
+      }));
+      expect(mockPayments.chargeApprovedAppointment).toHaveBeenCalledWith('app-1');
+      expect(result?.status).toBe('PENDING');
+    });
     it('only the doctor of the appointment can confirm', async () => {
       mockPrisma.appointment.findUnique.mockResolvedValue(appointment());
 
@@ -73,7 +95,7 @@ describe('AppointmentsService', () => {
 
       const result = await service.confirmAppointment('app-1', 'doctor-user-1');
 
-      expect(result.status).toBe('CONFIRMED');
+      expect(result?.status).toBe('CONFIRMED');
       expect(mockNotifications.notifyConfirmed).toHaveBeenCalledWith('app-1');
     });
 
@@ -176,6 +198,7 @@ describe('AppointmentsService', () => {
       specialtyId: 'spec-1',
       type: ConsultationType.ONLINE,
       startTime: local('09:30'),
+      setupIntentId: 'seti_test_1',
       ...overrides,
     }) as CreateAppointmentInput;
 
@@ -262,6 +285,46 @@ describe('AppointmentsService', () => {
       mockPrisma.appointment.create.mockRejectedValue(new Error('violates exclusion constraint "no_overlapping_appointments"'));
 
       await expect(service.createAppointment('patient-1', input())).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('createAppointment pricing and payment setup', () => {
+    const doctor = {
+      id: 'doctor-profile-1', approvalStatus: 'APPROVED', consultationFee: '150.00',
+      specialties: [{ specialtyId: 'specialty-1' }], weeklySchedules: [],
+      consultationTypes: [
+        { type: ConsultationType.ONLINE, durationMinutes: 20, price: '225.50' },
+        { type: ConsultationType.IN_PERSON, durationMinutes: 30, price: '175.00' },
+      ],
+    };
+    const create = (type: ConsultationType, setupIntentId?: string) => service.createAppointment('patient-1', {
+      doctorId: doctor.id, specialtyId: 'specialty-1', type: type as unknown as import('@medconnect/shared').ConsultationType,
+      startTime: future(48).toISOString(), ...(setupIntentId ? { setupIntentId } : {}),
+    });
+
+    it('uses the server doctor price snapshot and verified setup method for online requests', async () => {
+      mockPrisma.doctorProfile.findUnique.mockResolvedValue(doctor);
+      mockPayments.verifyBookingMethod.mockResolvedValue({ setupIntentId: 'seti_test_1', paymentMethodId: 'pm_test_1', cardBrand: 'visa', cardLast4: '4242' });
+
+      const saved = await create(ConsultationType.ONLINE, 'seti_test_1');
+
+      expect(mockPayments.verifyBookingMethod).toHaveBeenCalledWith('patient-1', 'seti_test_1');
+      expect(mockPrisma.appointment.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+        price: '225.50', currency: 'ron', paymentStatus: PaymentStatus.AWAITING_APPROVAL,
+        stripePaymentMethodId: 'pm_test_1', paymentCardLast4: '4242',
+      }) }));
+      expect(saved).not.toHaveProperty('stripePaymentMethodId');
+    });
+
+    it('uses pay-at-clinic for in-person bookings without creating a Stripe method', async () => {
+      mockPrisma.doctorProfile.findUnique.mockResolvedValue(doctor);
+
+      await create(ConsultationType.IN_PERSON);
+
+      expect(mockPayments.verifyBookingMethod).not.toHaveBeenCalled();
+      expect(mockPrisma.appointment.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+        price: '175.00', paymentStatus: PaymentStatus.NOT_CHARGED,
+      }) }));
     });
   });
 
@@ -431,6 +494,15 @@ describe('AppointmentsService', () => {
   });
 
   describe('cancelAppointment (patient)', () => {
+    it('requests a refund after a paid online patient cancellation before start', async () => {
+      mockPrisma.appointment.findUnique.mockResolvedValue(appointment({ status: 'CONFIRMED', type: ConsultationType.ONLINE, paymentStatus: PaymentStatus.PAID }));
+
+      const result = await service.cancelAppointment('app-1', 'patient-1');
+
+      expect(mockPayments.createRefund).toHaveBeenCalledWith('app-1');
+      expect(result?.paymentStatus).toBe('REFUND_PENDING');
+    });
+
     it('throws NotFound for an unknown appointment', async () => {
       mockPrisma.appointment.findUnique.mockResolvedValue(null);
 
@@ -457,7 +529,7 @@ describe('AppointmentsService', () => {
 
       const result = await service.cancelAppointment('app-1', 'patient-1');
 
-      expect(result.cancellationReason).toBe('Cancelled by the patient');
+      expect(result?.cancellationReason).toBe('Cancelled by the patient');
     });
 
     it.each(['REJECTED', 'CANCELLED', 'COMPLETED'])('cannot cancel an appointment that is %s', async (status) => {
@@ -766,6 +838,7 @@ describe('Appointment video entry', () => {
     patientId: 'patient', patient: { firstName: 'Ana', lastName: 'Pop' },
     doctor: { user: { firstName: 'Mara', lastName: 'Ionescu' } },
     status: AppointmentStatus.CONFIRMED, type: ConsultationType.ONLINE, startTime, endTime,
+    paymentStatus: PaymentStatus.PAID,
     videoRoomUrl: 'https://medconnect.daily.co/medconnect-appointment',
   };
   const findFirst = jest.fn();
@@ -805,6 +878,12 @@ describe('Appointment video entry', () => {
 
   it.each([{ status: AppointmentStatus.PENDING }, { status: AppointmentStatus.CANCELLED }, { type: ConsultationType.IN_PERSON }])('rejects an ineligible appointment %j', async (change) => {
     findFirst.mockResolvedValue({ ...appointment, ...change });
+    await expect(service.joinVideoAppointment('appointment', 'patient')).rejects.toThrow(ForbiddenException);
+    expect(createJoinToken).not.toHaveBeenCalled();
+  });
+
+  it('does not issue a token for a confirmed but unpaid online appointment', async () => {
+    findFirst.mockResolvedValue({ ...appointment, paymentStatus: PaymentStatus.PAYMENT_FAILED });
     await expect(service.joinVideoAppointment('appointment', 'patient')).rejects.toThrow(ForbiddenException);
     expect(createJoinToken).not.toHaveBeenCalled();
   });
