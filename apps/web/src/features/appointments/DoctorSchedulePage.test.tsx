@@ -14,11 +14,11 @@ vi.mock('@/components/video/VideoCall', () => ({ VideoCall: () => null }));
 
 const token = 'mock-jwt-token-user-doctor-1-1';
 const fixtures: DoctorAppointment[] = [
-  { id: 'pending', status: 'PENDING', type: 'IN_PERSON', startTime: '2030-01-01T22:30:00Z', endTime: '2030-01-01T23:00:00Z', patient: { firstName: 'Ana', lastName: 'Popescu' }, specialty: { name: 'Cardiologie' } },
-  { id: 'confirmed', status: 'CONFIRMED', type: 'IN_PERSON', startTime: '2030-01-01T08:00:00Z', endTime: '2030-01-01T08:30:00Z', patient: { firstName: 'Mihai', lastName: 'Ionescu' }, specialty: { name: 'Cardiologie' } },
-  { id: 'rejected', status: 'REJECTED', type: 'ONLINE', startTime: '2030-01-02T08:00:00Z', endTime: '2030-01-02T08:30:00Z', patient: { firstName: 'Dan', lastName: 'Popa' }, specialty: { name: 'Cardiologie' }, cancellationReason: 'Indisponibil' },
-  { id: 'cancelled', status: 'CANCELLED', type: 'IN_PERSON', startTime: '2020-01-02T08:00:00Z', endTime: '2020-01-02T08:30:00Z', patient: { firstName: 'Ioana', lastName: 'Popa' }, specialty: { name: 'Cardiologie' } },
-  { id: 'completed', status: 'COMPLETED', type: 'IN_PERSON', startTime: '2020-01-01T08:00:00Z', endTime: '2020-01-01T08:30:00Z', patient: { firstName: 'Elena', lastName: 'Popa' }, specialty: { name: 'Cardiologie' } },
+  { id: 'pending', status: 'PENDING', type: 'IN_PERSON', price: 180, currency: 'ron', startTime: '2030-01-01T22:30:00Z', endTime: '2030-01-01T23:00:00Z', patient: { firstName: 'Ana', lastName: 'Popescu' }, specialty: { name: 'Cardiologie' } },
+  { id: 'confirmed', status: 'CONFIRMED', type: 'IN_PERSON', paymentStatus: 'PAID', price: 180, currency: 'ron', startTime: '2030-01-01T08:00:00Z', endTime: '2030-01-01T08:30:00Z', patient: { firstName: 'Mihai', lastName: 'Ionescu' }, specialty: { name: 'Cardiologie' } },
+  { id: 'rejected', status: 'REJECTED', type: 'ONLINE', price: 180, currency: 'ron', startTime: '2030-01-02T08:00:00Z', endTime: '2030-01-02T08:30:00Z', patient: { firstName: 'Dan', lastName: 'Popa' }, specialty: { name: 'Cardiologie' }, cancellationReason: 'Indisponibil' },
+  { id: 'cancelled', status: 'CANCELLED', type: 'IN_PERSON', price: 180, currency: 'ron', startTime: '2020-01-02T08:00:00Z', endTime: '2020-01-02T08:30:00Z', patient: { firstName: 'Ioana', lastName: 'Popa' }, specialty: { name: 'Cardiologie' } },
+  { id: 'completed', status: 'COMPLETED', type: 'IN_PERSON', price: 180, currency: 'ron', startTime: '2020-01-01T08:00:00Z', endTime: '2020-01-01T08:30:00Z', patient: { firstName: 'Elena', lastName: 'Popa' }, specialty: { name: 'Cardiologie' } },
 ];
 
 function renderPage(role: string | null = 'doctor') {

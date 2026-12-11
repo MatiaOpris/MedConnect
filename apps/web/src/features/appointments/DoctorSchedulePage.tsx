@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AppointmentStatus, ConsultationType } from '@medconnect/shared';
+import { AppointmentStatus, ConsultationType, PaymentStatus } from '@medconnect/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileHeart } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -13,7 +13,9 @@ import { useAuth } from '../auth/context/AuthContext';
 import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock, type AppointmentVideoDetails } from './appointmentVideo';
 import { PatientRecordModal } from './components/PatientRecordModal';
-import { getDoctorAppointments, updateDoctorAppointment, type DoctorAppointment } from './doctorAppointmentApi';
+import { getDoctorAppointments, markClinicAppointmentPaid, updateDoctorAppointment, type DoctorAppointment } from './doctorAppointmentApi';
+import { cancelDoctorAppointment } from './appointmentApi';
+import { PaymentStatusBadge } from './components/PaymentStatusBadge';
 import { ConsultationNotes } from './ConsultationNotes';
 
 const statusLabels: Record<AppointmentVideoDetails['status'], string> = {
@@ -82,12 +84,24 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
       }
     },
   });
+  const clinicPaid = useMutation({
+    mutationFn: (id: string) => markClinicAppointmentPaid(id, token),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey }); },
+  });
+  const doctorCancel = useMutation({
+    mutationFn: (id: string) => cancelDoctorAppointment(id, token),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey }); },
+    onError: () => setFeedback({ type: 'error', message: 'Programarea nu a putut fi anulată.' }),
+  });
   const query = useQuery({
     queryKey,
     queryFn: () => getDoctorAppointments(token),
     gcTime: 0,
     staleTime: 0,
-    refetchInterval: change.isPending ? false : 30_000,
+    refetchInterval: (query) => {
+      if (change.isPending) return false;
+      return query.state.data?.some((appointment) => appointment.paymentStatus === 'PROCESSING') ? 5_000 : 30_000;
+    },
     refetchOnWindowFocus: !change.isPending,
     retry: false,
   });
@@ -146,7 +160,15 @@ function DoctorAgenda({ userId, token }: { userId: string; token: string | null 
                       </p>
                       {appointment.status === AppointmentStatus.REJECTED && appointment.cancellationReason &&
                         <p className="text-sm text-muted-foreground">Motivul refuzului — {appointment.cancellationReason}</p>}
-                      {appointment.status === AppointmentStatus.PENDING && (
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="text-muted-foreground">Plată:</span>
+                        <PaymentStatusBadge status={appointment.paymentStatus} />
+                        <span className="text-foreground">· {Number(appointment.price).toLocaleString('ro-RO')} RON</span>
+                      </div>
+                      {appointment.status === AppointmentStatus.CONFIRMED && appointment.paymentStatus === PaymentStatus.PAYMENT_DUE_AT_CLINIC && <Button variant="outline" disabled={clinicPaid.isPending} onClick={() => clinicPaid.mutate(appointment.id)}>Marchează achitat la clinică</Button>}
+                      {(appointment.status === AppointmentStatus.PENDING || appointment.status === AppointmentStatus.CONFIRMED) && Date.parse(appointment.startTime) > now && <Button variant="outline" disabled={doctorCancel.isPending} onClick={() => doctorCancel.mutate(appointment.id)}>Anulează programarea</Button>}
+                      {appointment.status === AppointmentStatus.PENDING && appointment.doctorApprovedAt && (appointment.paymentStatus === PaymentStatus.PAYMENT_FAILED || appointment.paymentStatus === PaymentStatus.REQUIRES_ACTION) && <p role="status" className="text-sm text-amber-800 dark:text-amber-200">Programare aprobată. Pacientul poate relua plata din contul său.</p>}
+                      {appointment.status === AppointmentStatus.PENDING && !appointment.doctorApprovedAt && (
                         <div className="space-y-3 border-t border-border pt-3">
                           {rejecting ? (
                             <form className="space-y-3" onSubmit={(event) => {

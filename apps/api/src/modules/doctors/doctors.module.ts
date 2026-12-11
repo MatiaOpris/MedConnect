@@ -32,7 +32,7 @@ import { DoctorPatientsController } from './doctor-patients.controller';
     AvailabilityController,
     DoctorPatientsController,
   ],
-  providers: [DoctorBreaksService, DoctorLeavesService, 
+  providers: [DoctorBreaksService, DoctorLeavesService,
     DoctorsService,
     DoctorProfileService,
     DoctorSpecialtiesService,
