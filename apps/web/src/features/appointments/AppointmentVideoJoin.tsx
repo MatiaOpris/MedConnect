@@ -31,10 +31,6 @@ export function AppointmentVideoJoin({ appointment, now, token, desktopPopup = f
 
   function enter() {
     if (videoAvailability(appointment, Date.now()) !== 'available') return;
-    if (window.isSecureContext === false) {
-      setCallError('Deschide aplicația prin HTTPS pentru a folosi camera și microfonul.');
-      return;
-    }
     setCallError(null);
     join.mutate();
   }
