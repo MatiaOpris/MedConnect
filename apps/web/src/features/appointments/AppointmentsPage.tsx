@@ -3,6 +3,7 @@ import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { CardNumberElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { AI_DISCLAIMER } from '@medconnect/shared';
 import {
   Calendar,
   Clock,
@@ -374,9 +375,12 @@ export function AppointmentsPage() {
                         </section>
                       )}
                       {app.consultationNote.aiSummary?.trim() && (
-                        <section aria-label="Rezumat pe înțelesul tău (AI)" className="space-y-1 rounded-lg border bg-secondary p-3 text-sm text-secondary-foreground">
+                        <section aria-label="Rezumat pe înțelesul tău (AI)" className="space-y-1.5 rounded-lg border bg-secondary p-3 text-sm text-secondary-foreground">
                           <h4 className="font-semibold">Rezumat pe înțelesul tău (AI)</h4>
                           <p className="whitespace-pre-wrap break-words">{app.consultationNote.aiSummary}</p>
+                          <small role="note" className="block border-t border-border/60 pt-1.5 text-xs text-muted-foreground">
+                            {AI_DISCLAIMER}
+                          </small>
                         </section>
                       )}
                     </div>
