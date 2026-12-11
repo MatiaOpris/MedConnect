@@ -4,19 +4,23 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '../features/auth/context/AuthContext'
 import { LoginPage } from '../features/auth/pages/LoginPage'
 import { RegisterPage } from '../features/auth/pages/RegisterPage'
+import { RegisterDoctorPage } from '../features/auth/pages/RegisterDoctorPage'
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage'
 
 function renderWithProviders(ui: React.ReactElement, { route = '/' } = {}) {
   return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <AuthProvider>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register/doctor" element={<RegisterDoctorPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/dashboard" element={<div data-testid="dashboard-page">Dashboard</div>} />
@@ -24,6 +28,7 @@ function renderWithProviders(ui: React.ReactElement, { route = '/' } = {}) {
         </Routes>
       </MemoryRouter>
     </AuthProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -97,6 +102,110 @@ describe('Authentication Flow - Sprint 1 (Issue #4)', () => {
       await user.type(screen.getByLabelText(/^Password/i, { selector: 'input' }), 'NewValidPassword1')
       await user.type(screen.getByLabelText(/Confirm password/i, { selector: 'input' }), 'NewValidPassword1')
     }
+
+    async function fillDoctorRegistration(user: ReturnType<typeof userEvent.setup>, email: string) {
+      await user.click(screen.getByRole('button', { name: 'Medic' }))
+      await user.click(await screen.findByRole('checkbox', { name: 'Cardiologie' }))
+      await fillValidRegistration(user, email)
+      await user.type(screen.getByLabelText('Clinică / cabinet', { exact: false }), 'Clinica Centrală')
+      await user.type(screen.getByLabelText('Oraș', { exact: false }), 'Cluj-Napoca')
+      await user.type(screen.getByLabelText('Ani de experiență', { exact: false }), '8')
+      await user.type(screen.getByLabelText('Tarif consultație (lei)', { exact: false }), '200.50')
+      await user.click(screen.getByRole('checkbox', { name: /I consent/i }))
+    }
+
+    it('sends professional data to the doctor endpoint and shows the pending approval state', async () => {
+      const submitted = vi.fn()
+      server.use(http.post('/api/auth/register/doctor', async ({ request }) => {
+        submitted(await request.json())
+        return HttpResponse.json({
+          user: { id: 'new-doctor', firstName: 'Ana', lastName: 'Pop', email: 'new.doctor@medconnect.org', role: 'DOCTOR' },
+        }, { status: 201 })
+      }))
+      const user = userEvent.setup()
+      renderWithProviders(<RegisterPage />, { route: '/register' })
+      await fillDoctorRegistration(user, 'new.doctor@medconnect.org')
+      await user.click(screen.getByRole('checkbox', { name: 'Dermatologie' }))
+      expect(screen.getByText(/Contul de medic necesită aprobarea administratorului/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
+      expect(await screen.findByText(/Contul tău de medic a fost creat și este în așteptarea aprobării/)).toBeInTheDocument()
+      expect(submitted).toHaveBeenCalledTimes(1)
+      expect(submitted).toHaveBeenCalledWith({
+        firstName: 'Ana', lastName: 'Pop', email: 'new.doctor@medconnect.org', password: 'NewValidPassword1',
+        gdprConsent: true, role: 'DOCTOR', specialtyIds: ['spec-1', 'spec-2'],
+        clinicName: 'Clinica Centrală', city: 'Cluj-Napoca', experienceYears: 8, consultationFee: 200.5,
+      })
+      expect(localStorage.getItem('medconnect_auth')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Înregistrează-te ca medic' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: 'Tipul contului' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/First name/i)).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Clinică / cabinet', { exact: false })).not.toBeInTheDocument()
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('dashboard-page')).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Continuă către contul tău' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Panou medic' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Autentificare' })).toHaveAttribute('href', '/login')
+    })
+
+    it('blocks invalid professional fields and missing consent before sending a doctor request', async () => {
+      const submitted = vi.fn()
+      server.use(http.post('/api/auth/register/doctor', () => {
+        submitted()
+        return HttpResponse.json({}, { status: 500 })
+      }))
+      const user = userEvent.setup()
+      renderWithProviders(<RegisterPage />, { route: '/register' })
+      await fillDoctorRegistration(user, 'invalid.doctor@medconnect.org')
+      await user.click(screen.getByRole('checkbox', { name: 'Cardiologie' }))
+      await user.click(screen.getByRole('checkbox', { name: /I consent/i }))
+      await user.clear(screen.getByLabelText('Clinică / cabinet', { exact: false }))
+      await user.clear(screen.getByLabelText('Oraș', { exact: false }))
+      const experience = screen.getByLabelText('Ani de experiență', { exact: false })
+      await user.clear(experience)
+      await user.type(experience, '-1')
+      const fee = screen.getByLabelText('Tarif consultație (lei)', { exact: false })
+      await user.clear(fee)
+      await user.type(fee, '-20')
+      await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
+      expect(await screen.findByText('Select at least one specialty.')).toBeInTheDocument()
+      expect(screen.getByText('Enter the name of your clinic or cabinet.')).toBeInTheDocument()
+      expect(screen.getByText('Enter your city.')).toBeInTheDocument()
+      expect(screen.getByText('Experience cannot be negative.')).toBeInTheDocument()
+      expect(screen.getByText('The fee cannot be negative.')).toBeInTheDocument()
+      expect(screen.getByText('Select the checkbox to continue.')).toBeInTheDocument()
+      expect(submitted).not.toHaveBeenCalled()
+    })
+
+    it('retries failed specialty loading and blocks submission when the catalog is empty', async () => {
+      server.use(
+        http.get('/api/specialties', () => new HttpResponse(null, { status: 500 }), { once: true }),
+        http.get('/api/specialties', () => HttpResponse.json([])),
+      )
+      const user = userEvent.setup()
+      renderWithProviders(<RegisterPage />, { route: '/register' })
+      await user.click(screen.getByRole('button', { name: 'Medic' }))
+      expect(await screen.findByText('Specialitățile nu au putut fi încărcate.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Înregistrează-te ca medic' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Reîncearcă' }))
+      expect(await screen.findByText('Nu există specialități disponibile momentan.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Înregistrează-te ca medic' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Pacient' }))
+      expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled()
+      expect(screen.queryByLabelText('Clinică / cabinet', { exact: false })).not.toBeInTheDocument()
+    })
+
+    it('retains the doctor form after a duplicate email error and allows switching to patient registration', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RegisterPage />, { route: '/register' })
+      await fillDoctorRegistration(user, 'existing@medconnect.org')
+      await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
+      expect(await screen.findByText(/An account with this email address already exists/i)).toBeInTheDocument()
+      expect(screen.getByLabelText('Clinică / cabinet', { exact: false })).toHaveValue('Clinica Centrală')
+      await user.click(screen.getByRole('button', { name: 'Pacient' }))
+      expect(screen.queryByText(/An account with this email address already exists/i)).not.toBeInTheDocument()
+      expect(screen.getByLabelText(/First name/i)).toHaveValue('Ana')
+      expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled()
+    })
 
     it('links to the privacy notice and blocks submission without consent', async () => {
       const submitRegistration = vi.fn()

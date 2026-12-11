@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '../features/auth/context/AuthContext'
 import { RegisterPage } from '../features/auth/pages/RegisterPage'
 import { RegisterDoctorPage } from '../features/auth/pages/RegisterDoctorPage'
@@ -11,6 +12,7 @@ import { registerDoctorSchema } from '../features/auth/schemas/authSchemas'
 
 function renderPage(route = '/register/doctor') {
   return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <AuthProvider>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
@@ -20,6 +22,7 @@ function renderPage(route = '/register/doctor') {
         </Routes>
       </MemoryRouter>
     </AuthProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -28,29 +31,31 @@ async function fillValidForm(user: ReturnType<typeof userEvent.setup>, email = '
   await user.type(screen.getByLabelText(/Last name/i), 'Ionescu')
   await user.type(screen.getByLabelText(/Email address/i), email)
   await user.type(screen.getByLabelText(/^Password/i), 'Secret123')
-  await user.type(screen.getByLabelText(/Confirm password/i), 'Secret123')
-  await user.type(screen.getByLabelText(/Clinic or cabinet name/i), 'Clinica Nord')
-  await user.type(screen.getByLabelText(/^City/i), 'Cluj-Napoca')
-  await user.type(screen.getByLabelText(/Years of experience/i), '8')
-  await user.type(screen.getByLabelText(/Consultation fee/i), '200')
+  await user.type(screen.getByLabelText(/Confirm password/i, { selector: 'input' }), 'Secret123')
+  await user.type(screen.getByLabelText(/Clinică \/ cabinet/i), 'Clinica Nord')
+  await user.type(screen.getByLabelText(/^Oraș/i), 'Cluj-Napoca')
+  await user.type(screen.getByLabelText(/Ani de experiență/i), '8')
+  await user.type(screen.getByLabelText(/Tarif consultație/i), '200')
   await user.click(await screen.findByLabelText('Cardiologie'))
   await user.click(screen.getByLabelText(/I consent/i))
 }
 
 describe('Doctor registration (#135)', () => {
-  it('has a link from the patient form', async () => {
+  it('opens the dedicated doctor route from the patient form', async () => {
     renderPage('/register')
 
-    await userEvent.click(screen.getByRole('link', { name: /Register your cabinet/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Medic' }))
 
-    expect(await screen.findByRole('heading', { name: /Register as a doctor/i })).toBeInTheDocument()
+    expect(await screen.findByLabelText(/Clinică \/ cabinet/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Medic' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows the errors when the form is empty', async () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /Send registration request/i }))
+    await screen.findByLabelText('Cardiologie')
+    await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
 
     expect(await screen.findByText('Email address is required')).toBeInTheDocument()
     expect(await screen.findByText('Enter the name of your clinic or cabinet.')).toBeInTheDocument()
@@ -69,9 +74,13 @@ describe('Doctor registration (#135)', () => {
     renderPage()
 
     await fillValidForm(user)
-    await user.click(screen.getByRole('button', { name: /Send registration request/i }))
+    await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
 
-    expect(await screen.findByText(/waiting for approval/i)).toBeInTheDocument()
+    expect(await screen.findByText(/în așteptarea aprobării administratorului/i)).toBeInTheDocument()
+    expect(localStorage.getItem('medconnect_auth')).toBeNull()
+    expect(screen.queryByLabelText(/Email address/i)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Autentificare' }))
+    expect(screen.getByText('Login page')).toBeInTheDocument()
     expect(sent).toMatchObject({
       role: 'DOCTOR',
       clinicName: 'Clinica Nord',
@@ -89,7 +98,7 @@ describe('Doctor registration (#135)', () => {
     renderPage()
 
     await fillValidForm(user, 'existing@medconnect.org')
-    await user.click(screen.getByRole('button', { name: /Send registration request/i }))
+    await user.click(screen.getByRole('button', { name: 'Înregistrează-te ca medic' }))
 
     expect(await screen.findByText(/already exists/i)).toBeInTheDocument()
   })

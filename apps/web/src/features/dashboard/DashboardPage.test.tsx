@@ -2,10 +2,12 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, beforeEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse, delay } from 'msw';
+import { server } from '@/mocks/server';
 import { AuthProvider } from '../auth/context/AuthContext';
 import { DashboardPage } from './DashboardPage';
 import type { UserRole } from '../auth/types/auth';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { resetMockAdminDoctors } from '@/mocks/handlers';
 
 function renderDashboard(role: UserRole = 'patient', email = 'test@medconnect.local', name = 'Test User') {
@@ -18,11 +20,13 @@ function renderDashboard(role: UserRole = 'patient', email = 'test@medconnect.lo
   );
 
   return render(
-    <QueryClientProvider client={new QueryClient()}><AuthProvider>
-      <MemoryRouter>
-        <DashboardPage />
-      </MemoryRouter>
-    </AuthProvider></QueryClientProvider>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider>
+        <MemoryRouter>
+          <DashboardPage />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -30,6 +34,30 @@ describe('DashboardPage - Role-Based Views', () => {
   beforeEach(() => {
     localStorage.clear();
     resetMockAdminDoctors();
+    server.use(http.get('/api/doctors/me', () => HttpResponse.json({ approvalStatus: 'APPROVED' })));
+  });
+
+  it.each([
+    ['PENDING', 'În așteptarea aprobării'],
+    ['APPROVED', 'Cont Verificat'],
+    ['SUSPENDED', 'Cont suspendat'],
+  ])('shows the server approval status %s for the doctor', async (approvalStatus, label) => {
+    server.use(http.get('/api/doctors/me', () => HttpResponse.json({ approvalStatus })));
+    renderDashboard('doctor');
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    if (approvalStatus !== 'APPROVED') expect(screen.queryByText('Cont Verificat')).not.toBeInTheDocument();
+  });
+
+  it('does not show a doctor as verified while loading or when fetching the status fails', async () => {
+    server.use(http.get('/api/doctors/me', async () => {
+      await delay(50);
+      return new HttpResponse(null, { status: 500 });
+    }));
+    renderDashboard('doctor');
+    expect(screen.getByText('Se verifică starea contului…')).toBeInTheDocument();
+    expect(screen.queryByText('Cont Verificat')).not.toBeInTheDocument();
+    expect(await screen.findByText('Starea aprobării nu este disponibilă.')).toBeInTheDocument();
+    expect(screen.queryByText('Cont Verificat')).not.toBeInTheDocument();
   });
 
   it('renders patient view with quick services and guides', () => {

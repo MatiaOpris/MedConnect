@@ -371,6 +371,12 @@ function withCurrentSpecialties(doctor: typeof adminDoctors[number]) {
 export const handlers = [
   ...createTimeOffHandlers(getSignedInMockUser, saveMockUser),
   ...createConsultationNoteHandlers(getSignedInMockUser, () => activeAppointments),
+  http.get('/api/doctors/me', ({ request }) => {
+    const user = getSignedInMockUser(request)
+    if (!user) return HttpResponse.json({ message: 'Autentificare necesară.' }, { status: 401 })
+    if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
+    return HttpResponse.json({ approvalStatus: 'APPROVED' })
+  }),
   http.get('/api/doctors/me/weekly-schedule', ({ request }) => {
     const user = getSignedInMockUser(request)
     if (!user) return HttpResponse.json({ message: 'Autentifică-te pentru a vedea programul.' }, { status: 401 })
