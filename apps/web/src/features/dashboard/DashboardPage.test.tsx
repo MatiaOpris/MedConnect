@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, beforeEach } from 'vitest';
@@ -62,6 +62,8 @@ describe('DashboardPage - Role-Based Views', () => {
 
     expect(screen.getByText('Panou Administrare')).toBeInTheDocument();
     expect(screen.getByText('Panou de Administrare MedConnect')).toBeInTheDocument();
+    const tools = screen.getByRole('region', { name: 'Instrumente și gestiune' });
+    expect(within(tools).getByRole('link', { name: /Gestionare specialități/ })).toHaveAttribute('href', '/admin/specialties');
     expect(screen.getByText('Indicatori Platformă')).toBeInTheDocument();
 
     // Verify KPI cards

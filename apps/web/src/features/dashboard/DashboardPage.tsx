@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AdminDoctorsPanel } from '../admin/AdminDoctorsPage';
+import { AdminTools } from '../admin/AdminTools';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/context/AuthContext';
@@ -15,7 +16,6 @@ import {
   FileText,
   Sparkles,
   ShieldCheck,
-  ExternalLink,
   User,
   HeartPulse,
   Video,
@@ -181,64 +181,7 @@ export const DashboardPage: React.FC = () => {
 
           <AdminDoctorsPanel />
 
-          {/* Quick Shortcuts */}
-          <div className="space-y-4">
-            <h2 className="text-lg font-bold text-foreground">Instrumente & Gestiune</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Link to="/search" className="group">
-                <Card className="h-full transition-all group-hover:border-primary group-hover:shadow-md">
-                  <CardHeader>
-                    <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-2">
-                      <Search className="h-5 w-5" />
-                    </div>
-                    <CardTitle className="group-hover:text-primary transition-colors">
-                      Director & Verificare Medici
-                    </CardTitle>
-                    <CardDescription>
-                      Explorează toți medicii activi, filtrează după oraș și specialități medicale.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-              </Link>
-
-              <Link to="/appointments" className="group">
-                <Card className="h-full transition-all group-hover:border-primary group-hover:shadow-md">
-                  <CardHeader>
-                    <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-2">
-                      <Calendar className="h-5 w-5" />
-                    </div>
-                    <CardTitle className="group-hover:text-primary transition-colors">
-                      Toate Programările
-                    </CardTitle>
-                    <CardDescription>
-                      Monitorizează consultațiile pacienților, starea programărilor și telemedicina.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-              </Link>
-
-              <a
-                href="http://localhost:4000/api/docs"
-                target="_blank"
-                rel="noreferrer"
-                className="group"
-              >
-                <Card className="h-full transition-all group-hover:border-primary group-hover:shadow-md">
-                  <CardHeader>
-                    <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-2">
-                      <ExternalLink className="h-5 w-5" />
-                    </div>
-                    <CardTitle className="group-hover:text-primary transition-colors flex items-center gap-1.5">
-                      Documentație API Swagger
-                    </CardTitle>
-                    <CardDescription>
-                      Documentația interactivă OpenAPI pentru dezvoltatori și administratorul de sistem.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-              </a>
-            </div>
-          </div>
+          <AdminTools />
         </div>
       )}
 
