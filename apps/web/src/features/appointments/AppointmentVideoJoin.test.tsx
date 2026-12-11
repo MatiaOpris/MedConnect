@@ -1,4 +1,4 @@
-import { AppointmentStatus, ConsultationType } from '@medconnect/shared';
+import { AppointmentStatus, ConsultationType, PaymentStatus } from '@medconnect/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -26,6 +26,7 @@ it('requests an appointment token, opens the room, and permits reentry after lea
     <QueryClientProvider client={new QueryClient()}>
       <AppointmentVideoJoin token="mock-participant" now={now} appointment={{
         id: 'test-appointment', status: AppointmentStatus.CONFIRMED, type: ConsultationType.ONLINE,
+        paymentStatus: PaymentStatus.PAID,
         startTime: new Date(now - 60_000).toISOString(), endTime: new Date(now + 60_000).toISOString(), videoRoomUrl: roomUrl,
       }} />
     </QueryClientProvider>,

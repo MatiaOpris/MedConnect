@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { loadStripe, type Stripe } from '@stripe/stripe-js';
+import { CardNumberElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { AI_DISCLAIMER } from '@medconnect/shared';
@@ -23,13 +25,40 @@ import { useAuth } from '../auth/context/AuthContext';
 import {
   getPatientAppointments,
   cancelAppointment,
+  retryAppointmentPayment,
+  createPaymentSetupIntent,
+  replaceAppointmentPaymentMethod,
   type AppointmentItem,
 } from './appointmentApi';
 import { AppointmentCalendar } from './components/AppointmentCalendar';
+import { PaymentCardFields } from './components/PaymentCardFields';
+import { PaymentStatusBadge } from './components/PaymentStatusBadge';
 import { splitAppointments } from './patientAppointments';
 import { AppointmentStatusBadge, appointmentStatusMeta } from './components/AppointmentStatusBadge';
 import { AppointmentVideoJoin } from './AppointmentVideoJoin';
 import { useAppointmentClock } from './appointmentVideo';
+
+function ReplaceCardForm({ clientSecret, onComplete, onCancel }: { clientSecret: string; onComplete: (setupIntentId: string) => void; onCancel: () => void }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    if (!stripe || !elements) return;
+    const card = elements.getElement(CardNumberElement);
+    if (!card) { setError('Introduceți datele cardului.'); return; }
+    setBusy(true); setError('');
+    const result = await stripe.confirmCardSetup(clientSecret, { payment_method: { card } });
+    setBusy(false);
+    if (result.error) { setError(result.error.message || 'Metoda de plată nu a putut fi salvată.'); return; }
+    onComplete(result.setupIntent.id);
+  };
+  return <div className="min-w-0 space-y-4 rounded-lg border border-border bg-background p-4" aria-label="Actualizare metodă de plată">
+    <PaymentCardFields />
+    {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+    <div className="flex flex-wrap gap-2"><Button size="sm" disabled={!stripe || busy} onClick={() => void save()}>{busy ? 'Se verifică…' : 'Salvează cardul'}</Button><Button size="sm" variant="outline" disabled={busy} onClick={onCancel}>Renunță</Button></div>
+  </div>;
+}
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
@@ -38,6 +67,8 @@ export function AppointmentsPage() {
   const now = useAppointmentClock(patient);
   const queryKey = ['patient-appointments', user?.id];
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
+  const [paymentMethodSetup, setPaymentMethodSetup] = useState<{ id: string; clientSecret: string; stripe: Promise<Stripe | null> } | null>(null);
+  const [paymentMethodError, setPaymentMethodError] = useState('');
 
   // Cancel dialog state
   const [appointmentToCancel, setAppointmentToCancel] = useState<AppointmentItem | null>(null);
@@ -56,7 +87,10 @@ export function AppointmentsPage() {
     queryFn: () => getPatientAppointments(token),
     enabled: patient,
     gcTime: 0,
-    refetchInterval: activeTab === 'upcoming' ? 30_000 : false,
+    refetchInterval: (query) => {
+      if (activeTab !== 'upcoming') return false;
+      return query.state.data?.some((appointment) => appointment.paymentStatus === 'PROCESSING') ? 3_000 : 30_000;
+    },
     retry: false,
   });
 
@@ -68,6 +102,28 @@ export function AppointmentsPage() {
       setCancelReason('');
     },
   });
+  const paymentRetry = useMutation({
+    mutationFn: async (id: string) => {
+      const result = await retryAppointmentPayment(id);
+      if (result.clientSecret && result.publishableKey?.startsWith('pk_test_')) {
+        const stripe = await loadStripe(result.publishableKey);
+        if (!stripe) throw new Error('Stripe unavailable');
+        const confirmed = await stripe.confirmCardPayment(result.clientSecret);
+        if (confirmed.error) throw new Error(confirmed.error.message || 'Authentication failed');
+      }
+      return result;
+    },
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey }); },
+  });
+
+  const startPaymentMethodUpdate = async (id: string) => {
+    setPaymentMethodError('');
+    try {
+      const setup = await createPaymentSetupIntent();
+      if (!setup.publishableKey?.startsWith('pk_test_')) throw new Error('Plățile cu cardul nu sunt disponibile momentan.');
+      setPaymentMethodSetup({ id, clientSecret: setup.clientSecret, stripe: loadStripe(setup.publishableKey) });
+    } catch { setPaymentMethodError('Nu s-a putut pregăti formularul pentru metoda de plată.'); }
+  };
 
   const { upcoming: upcomingAppointments, past: pastAppointments } = splitAppointments(appointments, now);
 
@@ -261,7 +317,7 @@ export function AppointmentsPage() {
                           )}
                         </span>
 
-                        <span>Tarif: {Number(app.price)} lei</span>
+                        <span>Tarif: {Number(app.price)} RON</span>
                       </div>
                     </div>
 
@@ -272,6 +328,25 @@ export function AppointmentsPage() {
                         {appointmentStatusMeta[app.status as keyof typeof appointmentStatusMeta]?.hint}
                       </span>
                     </div>
+                  </div>
+
+                  <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-4 text-sm text-foreground" aria-label="Detalii plată">
+                    <p className="font-semibold">Plată · {Number(app.price).toLocaleString('ro-RO')} RON</p>
+                    <div className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">Stare:</span><PaymentStatusBadge status={app.paymentStatus} /></div>
+                    <p>Dată: {new Date(app.paymentUpdatedAt || app.createdAt || app.startTime).toLocaleString('ro-RO')}</p>
+                    {app.paymentCardBrand && app.paymentCardLast4 && <p>{app.paymentCardBrand} •••• {app.paymentCardLast4}</p>}
+                    {app.stripePaymentIntentId && <p className="break-all text-xs text-muted-foreground">Referință plată: {app.stripePaymentIntentId}</p>}
+                    {(app.paymentStatus === 'PAYMENT_FAILED' || app.paymentStatus === 'REQUIRES_ACTION' || (app.paymentStatus === 'PROCESSING' && !app.stripePaymentIntentId)) && app.status === 'PENDING' && <Button size="sm" variant="outline" disabled={paymentRetry.isPending} onClick={() => paymentRetry.mutate(app.id)}>{paymentRetry.isPending ? 'Se reîncearcă…' : app.paymentStatus === 'REQUIRES_ACTION' ? 'Completează autentificarea plății' : 'Reîncearcă plata'}</Button>}
+                    {app.paymentStatus === 'PAYMENT_FAILED' && app.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => void startPaymentMethodUpdate(app.id)}>Actualizează cardul</Button>}
+                    {paymentMethodSetup?.id === app.id && <Elements stripe={paymentMethodSetup.stripe} options={{ clientSecret: paymentMethodSetup.clientSecret }}><ReplaceCardForm clientSecret={paymentMethodSetup.clientSecret} onCancel={() => setPaymentMethodSetup(null)} onComplete={async (setupIntentId) => {
+                      try {
+                        await replaceAppointmentPaymentMethod(app.id, setupIntentId);
+                        setPaymentMethodSetup(null);
+                        await paymentRetry.mutateAsync(app.id);
+                      } catch { setPaymentMethodError('Cardul nu a putut fi actualizat sau plata nu a putut fi reluată.'); }
+                    }} /></Elements>}
+                    {paymentMethodError && app.paymentStatus === 'PAYMENT_FAILED' && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{paymentMethodError}</p>}
+                    {paymentRetry.isError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">Plata nu a putut fi reîncercată.</p>}
                   </div>
 
                   {/* Cancellation Reason if present */}

@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { AppointmentStatus, ConsultationType, DoctorApprovalStatus } from '@prisma/client';
+import { AppointmentStatus, ConsultationType, DoctorApprovalStatus, PaymentStatus } from '@prisma/client';
 import { APPOINTMENT_ROOM_PREFIX, CreateAppointmentInput, ConsultationNoteInput, getAppointmentVideoRoomName, VIDEO_EARLY_JOIN_MINUTES } from '@medconnect/shared';
 import { VideoService } from '../video/video.service';
 import { AppointmentNotificationsService } from '../notifications/appointment-notifications.service';
+import { PaymentsService } from './payments.service';
 import { fitsWeeklySchedule } from './appointment-schedule';
 
 // What the patient may see from a note. clinicalNotes is never included.
@@ -48,6 +50,7 @@ export class AppointmentsService {
     private prisma: PrismaService,
     private videoService: VideoService,
     private notifications: AppointmentNotificationsService,
+    @Optional() private payments?: PaymentsService,
   ) {}
 
   async createAppointment(patientUserId: string, data: CreateAppointmentInput) {
@@ -72,6 +75,13 @@ export class AppointmentsService {
     const typeConfig = doctor.consultationTypes.find((t) => t.type === data.type);
     const durationMinutes = typeConfig ? typeConfig.durationMinutes : 30;
     const price = typeConfig ? typeConfig.price : doctor.consultationFee;
+
+    const paymentMethod = data.type === ConsultationType.ONLINE
+      ? (data.setupIntentId && this.payments ? await this.payments.verifyBookingMethod(patientUserId, data.setupIntentId) : null)
+      : null;
+    if (data.type === ConsultationType.ONLINE && !paymentMethod) {
+      throw new BadRequestException('Set up a test payment method before requesting an online appointment.');
+    }
 
     const startTime = new Date(data.startTime);
     if (startTime.getTime() <= Date.now()) {
@@ -110,7 +120,7 @@ export class AppointmentsService {
 
     // Atomic insert wrapped in a transaction - Postgres GiST exclusion constraint guarantees no race conditions
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const created = await await this.prisma.$transaction(async (tx) => {
         return tx.appointment.create({
           data: {
             patientId: patientUserId,
@@ -121,6 +131,9 @@ export class AppointmentsService {
             startTime,
             endTime,
             price,
+          currency: 'ron',
+          paymentStatus: data.type === ConsultationType.ONLINE ? PaymentStatus.AWAITING_APPROVAL : PaymentStatus.NOT_CHARGED,
+          ...(paymentMethod ? { stripeSetupIntentId: paymentMethod.setupIntentId, stripePaymentMethodId: paymentMethod.paymentMethodId, paymentCardBrand: paymentMethod.cardBrand, paymentCardLast4: paymentMethod.cardLast4 } : {}),
             videoRoomUrl,
           },
           include: {
@@ -131,6 +144,7 @@ export class AppointmentsService {
           },
         });
       });
+    return this.withoutPrivatePaymentIds(created);
     } catch (error) {
       throw toOverlapConflict(error);
     }
@@ -142,9 +156,24 @@ export class AppointmentsService {
     if (appointment.startTime.getTime() <= Date.now()) {
       throw new BadRequestException('Nu se poate confirma o programare care a început deja.');
     }
+    if (appointment.type === ConsultationType.ONLINE) {
+      if (!this.payments) throw new BadRequestException('Test payment processing is not configured.');
+      if (appointment.doctorApprovedAt) return this.withoutPrivatePaymentIds(appointment);
+      const approval = await this.prisma.appointment.updateMany({
+        where: { id: appointment.id, status: AppointmentStatus.PENDING, doctorApprovedAt: null },
+        data: { doctorApprovedAt: new Date(), paymentStatus: PaymentStatus.PROCESSING },
+      });
+      if (!approval.count) {
+        const current = await this.prisma.appointment.findUnique({ where: { id: appointment.id } });
+        return current ? this.withoutPrivatePaymentIds(current) : null;
+      }
+      const approved = await this.prisma.appointment.findUnique({ where: { id: appointment.id } });
+      if (!approved) throw new NotFoundException('Appointment not found.');
+      return this.payments.chargeApprovedAppointment(approved.id);
+    }
     const confirmed = await this.prisma.appointment.update({
       where: { id: appointment.id },
-      data: { status: AppointmentStatus.CONFIRMED },
+      data: { status: AppointmentStatus.CONFIRMED, paymentStatus: PaymentStatus.PAYMENT_DUE_AT_CLINIC },
     });
     // Confirmation email and reminders, this never throws
     await this.notifications.notifyConfirmed(confirmed.id);
@@ -158,11 +187,12 @@ export class AppointmentsService {
       where: { id: appointment.id },
       data: {
         status: AppointmentStatus.REJECTED,
+        paymentStatus: PaymentStatus.NOT_CHARGED,
         cancellationReason: reason || 'Refuzat de medic',
       },
     });
     await this.notifications.notifyDoctorChanged(appointment.id);
-    return rejected;
+    return this.withoutPrivatePaymentIds(rejected);
   }
 
   async cancelAppointmentAsDoctor(appointmentId: string, doctorUserId: string, reason?: string) {
@@ -225,13 +255,35 @@ export class AppointmentsService {
     const appointment = await this.findAppointmentForPatient(appointmentId, patientUserId);
     this.assertChangeable(appointment, 'anulată');
 
-    return this.prisma.appointment.update({
+    const cancelled = await this.prisma.appointment.update({
       where: { id: appointment.id },
       data: {
         status: AppointmentStatus.CANCELLED,
         cancellationReason: reason || 'Cancelled by the patient',
+        ...(appointment.paymentStatus !== PaymentStatus.PAID ? { paymentStatus: PaymentStatus.NOT_CHARGED } : {}),
       },
     });
+    const latest = await this.prisma.appointment.findUnique({ where: { id: cancelled.id } });
+    if (latest?.type === ConsultationType.ONLINE && latest.stripePaymentIntentId && this.payments) return this.payments.cancelUnsettledPayment(cancelled.id);
+    if (latest?.paymentStatus === PaymentStatus.PAID && this.payments) return this.payments.createRefund(cancelled.id);
+    return this.withoutPrivatePaymentIds(cancelled);
+  }
+
+  async cancelAppointmentByDoctor(appointmentId: string, doctorUserId: string, reason?: string) {
+    const appointment = await this.findAppointmentForDoctor(appointmentId, doctorUserId);
+    this.assertChangeable(appointment, 'cancelled');
+    const cancelled = await this.prisma.appointment.update({
+      where: { id: appointment.id },
+      data: {
+        status: AppointmentStatus.CANCELLED,
+        cancellationReason: reason || 'Cancelled by the doctor',
+        ...(appointment.paymentStatus !== PaymentStatus.PAID ? { paymentStatus: PaymentStatus.NOT_CHARGED } : {}),
+      },
+    });
+    const latest = await this.prisma.appointment.findUnique({ where: { id: cancelled.id } });
+    if (latest?.type === ConsultationType.ONLINE && latest.stripePaymentIntentId && this.payments) return this.payments.cancelUnsettledPayment(cancelled.id);
+    if (latest?.paymentStatus === PaymentStatus.PAID && this.payments) return this.payments.createRefund(cancelled.id);
+    return this.withoutPrivatePaymentIds(cancelled);
   }
 
   // The patient moves their own appointment to another time. The length stays the same.
@@ -262,20 +314,19 @@ export class AppointmentsService {
       },
     });
     if (overlapping) {
-      throw new ConflictException(OVERLAP);
+      throw new ConflictException('The selected time overlaps with another appointment of the doctor.');
     }
 
-    // The old room expires at the old end time, so an online appointment gets a new room for the new interval.
-    // If the room cannot be created the error goes up and the appointment is left unchanged.
     const videoRoomUrl = appointment.type === ConsultationType.ONLINE
       ? await this.createVideoRoomUrl(appointment.doctorId, endTime)
       : undefined;
 
     try {
-      return await this.prisma.appointment.update({
+      const saved = await this.prisma.appointment.update({
         where: { id: appointment.id },
         data: { startTime, endTime, status: AppointmentStatus.PENDING, ...(videoRoomUrl ? { videoRoomUrl } : {}) },
       });
+      return this.withoutPrivatePaymentIds(saved);
     } catch (error) {
       // Two requests for the same time at once: the exclusion constraint in the database stops the second one
       throw toOverlapConflict(error);
@@ -283,7 +334,7 @@ export class AppointmentsService {
   }
 
   async getPatientAppointments(patientUserId: string) {
-    return this.prisma.appointment.findMany({
+    const appointments = await this.prisma.appointment.findMany({
       where: { patientId: patientUserId },
       orderBy: { startTime: 'desc' },
       include: {
@@ -298,6 +349,7 @@ export class AppointmentsService {
         consultationNote: { select: PATIENT_NOTE_SELECT },
       },
     });
+    return appointments.map((appointment) => this.withoutPrivatePaymentIds(appointment));
   }
 
   async getDoctorAppointments(doctorUserId: string) {
@@ -308,7 +360,7 @@ export class AppointmentsService {
       throw new NotFoundException('Profilul medicului nu a fost găsit.');
     }
 
-    return this.prisma.appointment.findMany({
+    const appointments = await this.prisma.appointment.findMany({
       where: { doctorId: doctor.id },
       orderBy: { startTime: 'asc' },
       include: {
@@ -319,6 +371,7 @@ export class AppointmentsService {
         consultationNote: true,
       },
     });
+    return appointments.map((appointment) => this.withoutPrivatePaymentIds(appointment));
   }
 
   async joinVideoAppointment(appointmentId: string, userId: string) {
@@ -326,7 +379,7 @@ export class AppointmentsService {
     const appointment = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, OR: [{ patientId: userId }, { doctor: { userId } }] },
       select: {
-        patientId: true, status: true, type: true, startTime: true, endTime: true, videoRoomUrl: true,
+        patientId: true, status: true, type: true, paymentStatus: true, startTime: true, endTime: true, videoRoomUrl: true,
         patient: { select: userName },
         doctor: { select: { user: { select: userName } } },
       },
@@ -336,6 +389,7 @@ export class AppointmentsService {
     const now = Date.now();
     const joinableStatus = appointment.status === AppointmentStatus.CONFIRMED || appointment.status === AppointmentStatus.COMPLETED;
     if (appointment.type !== ConsultationType.ONLINE || !joinableStatus ||
+        appointment.paymentStatus !== PaymentStatus.PAID ||
         now < appointment.startTime.getTime() - VIDEO_EARLY_JOIN_MINUTES * 60_000 || now >= appointment.endTime.getTime()) {
       throw new ForbiddenException('Videoconsultația este disponibilă doar în intervalul programării online confirmate.');
     }
@@ -434,6 +488,11 @@ export class AppointmentsService {
     if (status !== AppointmentStatus.PENDING) {
       throw new ConflictException(`Doar o programare în așteptare poate fi ${action}.`);
     }
+  }
+
+  private withoutPrivatePaymentIds<T extends { stripePaymentMethodId?: unknown; stripeSetupIntentId?: unknown; stripeRefundId?: unknown }>(appointment: T) {
+    const { stripePaymentMethodId: _paymentMethod, stripeSetupIntentId: _setupIntent, stripeRefundId: _refund, ...safe } = appointment;
+    return safe;
   }
 
   private assertChangeable(appointment: { status: AppointmentStatus; startTime: Date }, action: string) {

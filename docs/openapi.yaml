@@ -794,6 +794,75 @@ paths:
               schema: { $ref: '#/components/schemas/Appointment' }
         '409': { $ref: '#/components/responses/Conflict' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/payments/setup-intent:
+    post:
+      tags: [Payments]
+      summary: Create a Stripe test SetupIntent for an online appointment
+      description: Requires patient authentication. Setup does not charge. Returns the Stripe client secret and test publishable key.
+      responses:
+        '201':
+          description: Stripe test SetupIntent created; never a charge
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [setupIntentId, clientSecret, publishableKey]
+                properties:
+                  setupIntentId: { type: string, pattern: '^seti_' }
+                  clientSecret: { type: string }
+                  publishableKey: { type: string, pattern: '^pk_test_' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/payments/stripe-webhook:
+    post:
+      tags: [Payments]
+      summary: Stripe signed test webhook
+      description: Public to Stripe; raw body signature is verified and event IDs are deduplicated.
+      security: []
+      parameters:
+        - { name: stripe-signature, in: header, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Event accepted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/appointments/{id}/payment-retry:
+    post:
+      tags: [Payments]
+      summary: Retry payment for an already-approved appointment (patient)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '201': { description: Payment retried or client secret returned for required authentication }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/appointments/{id}/payment-method:
+    post:
+      tags: [Payments]
+      summary: Replace saved test payment method for an approved appointment
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [setupIntentId]
+              properties:
+                setupIntentId: { type: string, pattern: '^seti_' }
+      responses:
+        '201': { description: Verified test payment method updated }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/appointments/{id}/clinic-paid:
+    patch:
+      tags: [Payments]
+      summary: Record clinic payment as the assigned doctor
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: Clinic payment recorded with doctor and timestamp }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/appointments/my-patient:
     get:
       tags: [Appointments]
@@ -841,6 +910,16 @@ paths:
               schema: { $ref: '#/components/schemas/Appointment' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/appointments/{id}/doctor-cancel:
+    patch:
+      tags: [Appointments]
+      summary: Cancel an appointment as its doctor; paid online appointments receive full refunds
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: Appointment cancelled; refund state is tracked separately }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/appointments/{id}/reschedule:
     patch:
@@ -1295,6 +1374,7 @@ components:
     DoctorApprovalStatus: { type: string, enum: [PENDING, APPROVED, SUSPENDED] }
     ConsultationType: { type: string, enum: [IN_PERSON, ONLINE] }
     AppointmentStatus: { type: string, enum: [PENDING, CONFIRMED, REJECTED, CANCELLED, COMPLETED] }
+    PaymentStatus: { type: string, enum: [METHOD_REQUIRED, AWAITING_APPROVAL, PAYMENT_DUE_AT_CLINIC, PROCESSING, REQUIRES_ACTION, PAID, PAYMENT_FAILED, REFUND_PENDING, REFUNDED, REFUND_FAILED, NOT_CHARGED] }
     User:
       type: object
       required: [id, email, firstName, lastName, role]
@@ -1492,6 +1572,7 @@ components:
         specialtyId: { type: string, format: uuid }
         type: { $ref: '#/components/schemas/ConsultationType' }
         startTime: { type: string, format: date-time, description: Start time (UTC) }
+        setupIntentId: { type: string, pattern: '^seti_', description: Required for online requests; verify only, never a browser amount }
     Appointment:
       type: object
       required: [id, doctorId, patientId, status, type, startTime, endTime]
@@ -1505,6 +1586,11 @@ components:
         startTime: { type: string, format: date-time, example: '2026-11-16T08:00:00.000Z' }
         endTime: { type: string, format: date-time, example: '2026-11-16T08:20:00.000Z' }
         price: { type: number, example: 180 }
+        currency: { type: string, example: ron }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        stripePaymentIntentId: { type: string, nullable: true, description: Provider reference for the test Dashboard }
+        paymentCardBrand: { type: string, nullable: true }
+        paymentCardLast4: { type: string, nullable: true, example: '4242' }
         videoRoomUrl: { type: string, nullable: true, example: 'https://meet.jit.si/medconnect-3f2b8c1e-1731225600000' }
         cancellationReason: { type: string, nullable: true }
         consultationNote: { $ref: '#/components/schemas/PatientConsultationNote' }
