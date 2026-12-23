@@ -776,6 +776,78 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/reviews:
+    post:
+      tags: [Doctors]
+      summary: Review a completed appointment (patient)
+      description: |
+        Patients only. The appointment must belong to the patient and be COMPLETED. One review per appointment;
+        the doctor is taken from the appointment. Unknown fields are rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appointmentId, rating]
+              additionalProperties: false
+              properties:
+                appointmentId: { type: string, format: uuid }
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, maxLength: 1000, description: Trimmed; empty is stored as null }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  appointmentId: { type: string, format: uuid }
+                  doctorId: { type: string, format: uuid }
+                  rating: { type: integer }
+                  comment: { type: string, nullable: true }
+                  createdAt: { type: string, format: date-time }
+                  updatedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Appointment not completed or already reviewed }
+  /api/doctors/{doctorId}/reviews:
+    get:
+      tags: [Doctors]
+      summary: Reviews of a doctor
+      description: Newest first. averageRating and count cover all reviews; the patient is shown as first name and last initial.
+      security: []
+      parameters:
+        - { name: doctorId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: A page of reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  averageRating: { type: number, nullable: true, example: 4.3 }
+                  count: { type: integer, example: 3 }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        rating: { type: integer, minimum: 1, maximum: 5 }
+                        comment: { type: string, nullable: true }
+                        createdAt: { type: string, format: date-time }
+                        patientName: { type: string, example: Ana P. }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/appointments:
     post:
       tags: [Appointments]
