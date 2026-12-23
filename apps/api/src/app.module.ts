@@ -10,6 +10,7 @@ import { VideoModule } from './modules/video/video.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AiModule } from './modules/ai/ai.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { HealthController } from './common/health.controller';
 
 @Module({
@@ -29,6 +30,7 @@ import { HealthController } from './common/health.controller';
     NotificationsModule,
     AiModule,
     AdminModule,
+    ReviewsModule,
   ],
 })
 export class AppModule {}

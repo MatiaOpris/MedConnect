@@ -104,8 +104,13 @@ export class DoctorsService {
         reviews: {
           take: 5,
           orderBy: { createdAt: 'desc' },
-          include: {
-            patient: { select: { firstName: true, lastName: true } },
+          // Public profile: no patient id, appointment id or full name
+          select: {
+            id: true,
+            rating: true,
+            comment: true,
+            createdAt: true,
+            patient: { select: { firstName: true } },
           },
         },
       },
