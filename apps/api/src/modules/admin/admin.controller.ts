@@ -1,6 +1,7 @@
-import { Controller, Get, Patch, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { listReviewsSchema } from './admin.schema';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -31,5 +32,18 @@ export class AdminController {
   @ApiOperation({ summary: 'Counters for the admin dashboard' })
   async getDashboardStats() {
     return this.adminService.getDashboardStats();
+  }
+
+  @Get('reviews')
+  @ApiOperation({ summary: 'All reviews, newest first (query: page, limit up to 50)' })
+  async listReviews(@Query() query: unknown) {
+    const { page, limit } = parseBody(listReviewsSchema, query);
+    return this.adminService.listReviews(page, limit);
+  }
+
+  @Delete('reviews/:id')
+  @ApiOperation({ summary: 'Delete a review (admin moderation)' })
+  async deleteReview(@Param('id') id: string) {
+    return this.adminService.deleteReview(id);
   }
 }
