@@ -39,6 +39,11 @@ Lista testelor manuale pentru accesul în camera video: [manual-tests/video-acce
 
 Lista testelor manuale pentru accesul medicului la dosarul pacientului: [manual-tests/patient-record-access.md](manual-tests/patient-record-access.md).
 
+Fluxurile din #26:
+
+- concurență (API + PostgreSQL): `RUN_DB_TESTS=1 npm test --workspace=@medconnect/api -- appointments.concurrency`. Mai mulți pacienți cer simultan același slot: exact un 201, restul 409, o singură programare activă;
+- E2E cu MSW: `npm run test:e2e -- booking-flow`. Căutare medic → rezervare la cabinet → confirmare de către medic → pacientul vede programarea confirmată. Nu trece prin backend-ul real.
+
 În Windows PowerShell variabilele se setează așa: `$env:RUN_DB_TESTS='1'; npm test --workspace=@medconnect/api`.
 
 ## 3. Ce rulează în CI

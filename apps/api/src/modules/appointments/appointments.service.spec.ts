@@ -15,6 +15,7 @@ const mockPrisma = {
   appointment: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
   consultationNote: { findUnique: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
   $transaction: jest.fn(),
+  $executeRaw: jest.fn(),
 };
 const mockNotifications = { notifyConfirmed: jest.fn(), notifyDoctorChanged: jest.fn() };
 const mockVideo = { createRoom: jest.fn() };
