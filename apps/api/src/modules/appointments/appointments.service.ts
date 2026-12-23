@@ -121,6 +121,9 @@ export class AppointmentsService {
     // Atomic insert wrapped in a transaction - Postgres GiST exclusion constraint guarantees no race conditions
     try {
       const created = await await this.prisma.$transaction(async (tx) => {
+        // One insert at a time per doctor. Without the lock, simultaneous inserts wait on each other inside
+        // the exclusion constraint and deadlock, so the losers get a 500 instead of a 409.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${doctor.id}))`;
         return tx.appointment.create({
           data: {
             patientId: patientUserId,

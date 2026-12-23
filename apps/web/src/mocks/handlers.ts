@@ -23,6 +23,9 @@ import {
   type WeeklyScheduleSlot,
 } from '@medconnect/shared'
 
+// The demo doctor (doc-1) sees the seeded demo appointments and those booked during the session.
+const isDemoDoctorAppointment = ({ id }: { id: string }) => id.startsWith('demo-') || id.startsWith('booked-')
+
 interface MockUserRecord {
   id: string
   email: string
@@ -502,7 +505,7 @@ export const handlers = [
     if (user.role !== 'doctor') return HttpResponse.json({ message: 'Acces restricționat medicilor.' }, { status: 403 })
     const patient = { firstName: 'Sarah', lastName: 'Connor' }
     return HttpResponse.json(user.id === 'user-doctor-1'
-      ? activeAppointments.filter(({ id }) => id.startsWith('demo-')).map((appointment) => ({ ...appointment, patient }))
+      ? activeAppointments.filter(isDemoDoctorAppointment).map((appointment) => ({ ...appointment, patient }))
       : [])
   }),
   http.post('/api/appointments/:id/video-token', ({ request }) => {
@@ -525,7 +528,7 @@ export const handlers = [
     const appointment = activeAppointments.find(({ id }) => id === params.id)
     if (!appointment) return HttpResponse.json({ message: 'Programarea nu a fost găsită.' }, { status: 404 })
     // These are the same appointments exposed to the demo doctor by GET my-doctor.
-    if (user.id !== 'user-doctor-1' || !appointment.id.startsWith('demo-')) {
+    if (user.id !== 'user-doctor-1' || !isDemoDoctorAppointment(appointment)) {
       return HttpResponse.json({ message: 'Nu poți modifica programarea altui medic.' }, { status: 403 })
     }
     if (action === 'confirm' || action === 'reject') {
@@ -657,7 +660,7 @@ export const handlers = [
     const end = new Date(start.getTime() + duration * 60 * 1000)
 
     const newAppointment: MockAppointmentRecord = {
-      id: `app-${Date.now()}`,
+      id: `${doctor.id === 'doc-1' ? 'booked' : 'app'}-${Date.now()}`,
       patientId: user?.id ?? 'user-patient-1',
       doctorId: doctor.id,
       specialtyId: specialty.id,
