@@ -15,3 +15,19 @@ export const updateDoctorStatusSchema = z.object(
     invalid_type_error: 'Statusul trebuie trimis ca obiect JSON.',
   },
 );
+
+/** Query-ul pentru GET /admin/reviews. */
+export const listReviewsSchema = z.object({
+  page: z.coerce
+    .number()
+    .int('Pagina trebuie să fie un număr întreg.')
+    .min(1, 'Pagina trebuie să fie cel puțin 1.')
+    .max(100_000, 'Pagina poate fi cel mult 100000.')
+    .default(1),
+  limit: z.coerce
+    .number()
+    .int('Limita trebuie să fie un număr întreg.')
+    .min(1, 'Limita trebuie să fie cel puțin 1.')
+    .max(50, 'Limita poate fi cel mult 50.')
+    .default(20),
+});

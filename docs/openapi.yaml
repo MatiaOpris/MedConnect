@@ -1239,12 +1239,43 @@ paths:
       summary: Platform dashboard statistics (admin)
       responses:
         '200':
-          description: Aggregate counts of users, doctors, pending approvals, and appointments
+          description: Aggregate counts of users, doctors, appointments and reviews (deleted accounts are not counted)
           content:
             application/json:
               schema:
                 type: object
                 properties:
+                  users:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      patients: { type: integer }
+                      doctors: { type: integer }
+                      admins: { type: integer }
+                  doctors:
+                    type: object
+                    properties:
+                      approved: { type: integer }
+                      pending: { type: integer }
+                      suspended: { type: integer }
+                  appointments:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      upcoming: { type: integer, description: PENDING or CONFIRMED with a future start time }
+                      byStatus:
+                        type: object
+                        properties:
+                          PENDING: { type: integer }
+                          CONFIRMED: { type: integer }
+                          COMPLETED: { type: integer }
+                          CANCELLED: { type: integer }
+                          REJECTED: { type: integer }
+                  reviews:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      averageRating: { type: number, nullable: true }
                   totalUsers: { type: integer }
                   totalDoctors: { type: integer }
                   approvedDoctors: { type: integer }
@@ -1287,6 +1318,65 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DoctorProfile' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/reviews:
+    get:
+      tags: [Admin]
+      summary: All reviews, newest first (admin)
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  page: { type: integer }
+                  limit: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        rating: { type: integer, minimum: 1, maximum: 5 }
+                        comment: { type: string, nullable: true }
+                        createdAt: { type: string, format: date-time }
+                        doctorId: { type: string, format: uuid }
+                        doctorName: { type: string }
+                        patientName: { type: string, description: First name and last name initial }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/reviews/{id}:
+    delete:
+      tags: [Admin]
+      summary: Delete a review (admin)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Review deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Review not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     cookieAuth:
